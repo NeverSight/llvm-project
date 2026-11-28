@@ -241,6 +241,10 @@ def InMicroMips    :  Predicate<"Subtarget->inMicroMipsMode()">,
                       AssemblerPredicate<(all_of FeatureMicroMips)>;
 def NotInMicroMips :  Predicate<"!Subtarget->inMicroMipsMode()">,
                       AssemblerPredicate<(all_of (not FeatureMicroMips))>;
+// The signed and unsigned comparison macros expand to delayed BEQ/BNE.
+// Standard encoding retains them in Release 6. microMIPS removes them.
+def NotInMicroMipsR6 : Predicate<"!Subtarget->inMicroMipsMode() || !Subtarget->hasMips32r6()">,
+                       AssemblerPredicate<(any_of (not FeatureMicroMips), (not FeatureMips32r6))>;
 def IsLE           :  Predicate<"Subtarget->isLittle()">;
 def IsBE           :  Predicate<"!Subtarget->isLittle()">;
 def UseTCCInDIV    :  AssemblerPredicate<(all_of FeatureUseTCCInDIV)>;
@@ -3001,7 +3005,7 @@ def NORImm : NORIMM_DESC_BASE<GPR32Opnd, simm32_relaxed>, GPR_32;
 def : MipsInstAlias<"nor\t$rs, $imm", (NORImm GPR32Opnd:$rs, GPR32Opnd:$rs,
                                               simm32_relaxed:$imm)>, GPR_32;
 
-let hasDelaySlot = 1, isCTI = 1 in {
+let hasDelaySlot = 1, isCTI = 1, AdditionalPredicates = [NotInMicroMipsR6] in {
 def BneImm : MipsAsmPseudoInst<(outs GPR32Opnd:$rt),
                                (ins ConstantImm64:$imm64, brtarget:$offset),
                                "bne\t$rt, $imm64, $offset">;
@@ -3032,7 +3036,7 @@ def BLEUL: CondBranchPseudo<"bleul">, ISA_MIPS2_NOT_32R6_64R6;
 def BGEUL: CondBranchPseudo<"bgeul">, ISA_MIPS2_NOT_32R6_64R6;
 def BGTUL: CondBranchPseudo<"bgtul">, ISA_MIPS2_NOT_32R6_64R6;
 
-let isCTI = 1 in
+let isCTI = 1, AdditionalPredicates = [NotInMicroMipsR6] in
 class CondBranchImmPseudo<string instr_asm> :
   MipsAsmPseudoInst<(outs), (ins GPR32Opnd:$rs, ConstantImm64:$imm, brtarget:$offset),
                     !strconcat(instr_asm, "\t$rs, $imm, $offset")>;

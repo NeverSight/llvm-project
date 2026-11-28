@@ -1388,11 +1388,11 @@ let EncodingPredicates = [InMicroMips] in {
                       (NOR_MM GPR32Opnd:$rt, GPR32Opnd:$rt, ZERO), 0>,
         ISA_MICROMIPS32_NOT_MIPS32R6;
   def : MipsInstAlias<"bnez $rs,$offset",
-                      (BNE_MM GPR32Opnd:$rs, ZERO, brtarget:$offset), 0>,
-        ISA_MICROMIPS;
+                      (BNE_MM GPR32Opnd:$rs, ZERO, brtarget_mm:$offset), 0>,
+        ISA_MICROMIPS32_NOT_MIPS32R6;
   def : MipsInstAlias<"beqz $rs,$offset",
-                      (BEQ_MM GPR32Opnd:$rs, ZERO, brtarget:$offset), 0>,
-        ISA_MICROMIPS;
+                      (BEQ_MM GPR32Opnd:$rs, ZERO, brtarget_mm:$offset), 0>,
+        ISA_MICROMIPS32_NOT_MIPS32R6;
   def : MipsInstAlias<"seh $rd", (SEH_MM GPR32Opnd:$rd, GPR32Opnd:$rd), 0>,
                      ISA_MICROMIPS;
   def : MipsInstAlias<"seb $rd", (SEB_MM GPR32Opnd:$rd, GPR32Opnd:$rd), 0>,
