@@ -1060,6 +1060,16 @@ private:
   int stepThroughSigReturn();
 #endif
 
+  typename R::reg_t getIPForUnwindInfo() {
+    typename R::reg_t ip = this->getReg(UNW_REG_IP);
+    // MIPS16 and microMIPS carry their ISA in the return address. DWARF
+    // ranges and CFI locations describe instruction bytes.
+    if (R::getArch() == REGISTERS_MIPS_O32 ||
+        R::getArch() == REGISTERS_MIPS_NEWABI)
+      ip &= ~static_cast<typename R::reg_t>(1);
+    return ip;
+  }
+
 #if defined(_LIBUNWIND_SUPPORT_DWARF_UNWIND)
   bool getInfoFromFdeCie(const typename CFI_Parser<A>::FDE_Info &fdeInfo,
                          const typename CFI_Parser<A>::CIE_Info &cieInfo,
@@ -1074,7 +1084,7 @@ private:
     typename R::link_reg_t pc;
     _registers.loadAndAuthenticateLinkRegister(rawPC, &pc);
 #else
-    typename R::link_reg_t pc = this->getReg(UNW_REG_IP);
+    typename R::link_reg_t pc = getIPForUnwindInfo();
 #endif
     return DwarfInstructions<A, R>::stepWithDwarf(
         _addressSpace, pc, (pint_t)_info.unwind_info, _registers,
@@ -2729,7 +2739,7 @@ void UnwindCursor<A, R>::setInfoBasedOnIPRegister(bool isReturnAddress) {
   _isSigReturn = false;
 #endif
 
-  typename R::reg_t rawPC = this->getReg(UNW_REG_IP);
+  typename R::reg_t rawPC = getIPForUnwindInfo();
 
 #if defined(_LIBUNWIND_ARM_EHABI)
   // Remove the thumb bit so the IP represents the actual instruction address.

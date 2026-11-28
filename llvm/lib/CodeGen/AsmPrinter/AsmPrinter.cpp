@@ -1009,6 +1009,17 @@ void AsmPrinter::emitFunctionPrefix(ArrayRef<const Constant *> Prefix) {
   OutStreamer->emitSymbolAttribute(CurrentFnSym, MCSA_AltEntry);
 }
 
+void AsmPrinter::emitEHLocation(MCSymbol *Label, bool AsAssignment) {
+  if (!AsAssignment) {
+    OutStreamer->emitLabel(Label);
+    return;
+  }
+  MCSymbol *Position = OutContext.createTempSymbol();
+  OutStreamer->emitLabel(Position);
+  OutStreamer->emitAssignment(Label,
+                              MCSymbolRefExpr::create(Position, OutContext));
+}
+
 /// EmitFunctionHeader - This method emits the header for the current
 /// function.
 void AsmPrinter::emitFunctionHeader() {
@@ -1153,16 +1164,8 @@ void AsmPrinter::emitFunctionHeader() {
     OutStreamer->emitLabel(DeadBlockSym);
   }
 
-  if (CurrentFnBegin) {
-    if (MAI.useAssignmentForEHBegin()) {
-      MCSymbol *CurPos = OutContext.createTempSymbol();
-      OutStreamer->emitLabel(CurPos);
-      OutStreamer->emitAssignment(CurrentFnBegin,
-                                 MCSymbolRefExpr::create(CurPos, OutContext));
-    } else {
-      OutStreamer->emitLabel(CurrentFnBegin);
-    }
-  }
+  if (CurrentFnBegin)
+    emitEHLocation(CurrentFnBegin, MAI.useAssignmentForEHBegin());
 
   // Emit pre-function debug and/or EH information.
   for (auto &Handler : Handlers) {
@@ -2192,7 +2195,10 @@ void AsmPrinter::emitFunctionBody() {
         break;
       case TargetOpcode::EH_LABEL:
         OutStreamer->AddComment("EH_LABEL");
-        OutStreamer->emitLabel(MI.getOperand(0).getMCSymbol());
+        // Both ends of a call-site range denote byte positions, including
+        // when the target assembler marks ordinary code labels with an ISA.
+        emitEHLocation(MI.getOperand(0).getMCSymbol(),
+                       MAI.useAssignmentForEHBegin() && getDwarfLandingPadTag());
         // For AsynchEH, insert a Nop if followed by a trap inst
         //   Or the exception won't be caught.
         //   (see MCConstantExpr::create(1,..) in WinException.cpp)

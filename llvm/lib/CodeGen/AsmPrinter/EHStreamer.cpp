@@ -739,8 +739,17 @@ MCSymbol *EHStreamer::emitExceptionTable() {
           if (VerboseAsm)
             Asm->OutStreamer->AddComment(Twine("    jumps to ") +
                                          S.LPad->LandingPadLabel->getName());
-          Asm->emitCallSiteOffset(S.LPad->LandingPadLabel,
-                                  LandingPadRange->FragmentBeginLabel,
+          const MCSymbol *Pad = S.LPad->LandingPadLabel;
+          if (unsigned Tag = Asm->getDwarfLandingPadTag()) {
+            MCContext &Ctx = Asm->OutContext;
+            MCSymbol *Tagged = Ctx.createTempSymbol();
+            Asm->OutStreamer->emitAssignment(
+                Tagged, MCBinaryExpr::createAdd(MCSymbolRefExpr::create(Pad, Ctx),
+                                                MCConstantExpr::create(Tag, Ctx),
+                                                Ctx));
+            Pad = Tagged;
+          }
+          Asm->emitCallSiteOffset(Pad, LandingPadRange->FragmentBeginLabel,
                                   CallSiteEncoding);
         }
 
