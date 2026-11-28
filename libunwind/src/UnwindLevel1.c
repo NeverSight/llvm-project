@@ -614,6 +614,11 @@ _LIBUNWIND_EXPORT uintptr_t _Unwind_GetIP(struct _Unwind_Context *context) {
   unw_cursor_t *cursor = (unw_cursor_t *)context;
   unw_word_t result;
   __unw_get_reg(cursor, UNW_REG_IP, &result);
+#if defined(__mips__)
+  // Personalities compare instruction byte offsets against LSDA ranges.
+  // Bit zero of a saved MIPS PC selects the ISA used to resume execution.
+  result &= ~(unw_word_t)1;
+#endif
 
 #if defined(_LIBUNWIND_TARGET_AARCH64_AUTHENTICATED_UNWINDING)
   // If we are in an arm64e frame, then the PC should have been signed with the

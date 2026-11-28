@@ -140,6 +140,9 @@ public:
   void printSavedRegsBitmask();
   void emitFrameDirective();
   const char *getCurrentABIString() const;
+  unsigned getDwarfLandingPadTag() const override {
+    return Subtarget->inMips16Mode() || Subtarget->inMicroMipsMode();
+  }
   void emitFunctionEntryLabel() override;
   void emitFunctionBodyStart() override;
   void emitFunctionBodyEnd() override;

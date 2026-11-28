@@ -823,6 +823,10 @@ public:
   MCSymbol *emitDwarfUnitLength(const Twine &Prefix,
                                 const Twine &Comment) const;
 
+  /// ISA mode bits carried by landing-pad pointers and absent from call-site
+  /// byte offsets.
+  virtual unsigned getDwarfLandingPadTag() const { return 0; }
+
   /// Emit reference to a call site with a specified encoding
   void emitCallSiteOffset(const MCSymbol *Hi, const MCSymbol *Lo,
                           unsigned Encoding) const;
@@ -954,6 +958,8 @@ private:
 
   /// This method emits the header for the current function.
   virtual void emitFunctionHeader();
+
+  void emitEHLocation(MCSymbol *Label, bool AsAssignment);
 
   /// This method emits a comment next to header for the current function.
   virtual void emitFunctionHeaderComment();
