@@ -648,7 +648,7 @@ let SchedRW = [WriteSystem] in {
                      [(set GR64:$dst, (int_x86_rdsspq GR64:$src))]>, TB, XS;
     }
 
-    let Defs = [SSP], Uses = [SSP, EFLAGS], hasSideEffects = 1,
+    let Defs = [SSP], hasSideEffects = 1,
         mayLoad = 1, mayStore = 1 in {
       def SAVEPREVSSP : I<0x01, MRM_EA, (outs), (ins), "saveprevssp",
                        [(int_x86_saveprevssp)]>, TB, XS;

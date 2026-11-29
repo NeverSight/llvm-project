@@ -19,3 +19,13 @@ define void @save(i32 %carry) {
   call void @llvm.x86.saveprevssp.cf(i32 %carry)
   ret void
 }
+
+; The conventional intrinsic takes no flags argument and may start a block.
+declare void @llvm.x86.saveprevssp()
+
+define void @ambient() {
+; CHECK-LABEL: ambient:
+; CHECK: saveprevssp
+  call void @llvm.x86.saveprevssp()
+  ret void
+}
