@@ -696,7 +696,8 @@ let Predicates = [HasEGPR, In64BitMode] in {
                          [(int_x86_setssbsy)]>, TB, XS;
     } // Uses SSP
 
-    def CLRSSBSY : I<0xAE, MRM6m, (outs), (ins i32mem:$src),
+    let Defs = [SSP, EFLAGS], mayLoad = 1, mayStore = 1, hasSideEffects = 1 in
+    def CLRSSBSY : I<0xAE, MRM6m, (outs), (ins i64mem:$src),
                      "clrssbsy\t$src",
                      [(int_x86_clrssbsy addr:$src)]>, TB, XS;
   } // Defs SSP

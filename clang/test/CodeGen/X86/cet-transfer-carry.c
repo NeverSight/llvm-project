@@ -5,6 +5,11 @@ unsigned char restore(void *token) {
   return __builtin_ia32_rstorssp_cf(token);
 }
 
+unsigned char clear_busy(void *token) {
+  // CHECK: call i8 @llvm.x86.clrssbsy.cf(ptr
+  return __builtin_ia32_clrssbsy_cf(token);
+}
+
 void save(unsigned carry) {
   // CHECK: call void @llvm.x86.saveprevssp.cf(i32
   __builtin_ia32_saveprevssp_cf(carry);

@@ -834,6 +834,7 @@ let Features = "shstk", Attributes = [NoThrow] in {
   def wrussd : X86Builtin<"void(unsigned int, void *)">;
   def setssbsy : X86Builtin<"void()">;
   def clrssbsy : X86Builtin<"void(void *)">;
+  def clrssbsy_cf : X86Builtin<"unsigned char(void *)">;
 }
 
 let Features = "clflushopt", Attributes = [NoThrow] in {

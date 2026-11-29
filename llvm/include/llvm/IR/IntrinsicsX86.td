@@ -1086,6 +1086,8 @@ let TargetPrefix = "x86" in {
               Intrinsic<[], [], []>;
   def int_x86_clrssbsy : ClangBuiltin<"__builtin_ia32_clrssbsy">,
               Intrinsic<[], [llvm_ptr_ty], []>;
+  def int_x86_clrssbsy_cf : ClangBuiltin<"__builtin_ia32_clrssbsy_cf">,
+              Intrinsic<[llvm_i8_ty], [llvm_ptr_ty], []>;
 }
 
 //===----------------------------------------------------------------------===//
