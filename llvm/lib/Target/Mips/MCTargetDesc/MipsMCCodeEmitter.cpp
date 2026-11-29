@@ -205,6 +205,14 @@ void MipsMCCodeEmitter::encodeInstruction(const MCInst &MI,
                             ? Mips::LwRxRyOffMemX16
                             : Mips::SwRxRyOffMemX16);
     break;
+  case Mips::MFC1_D64:
+  case Mips::MTC1_D64:
+    // An FGR64 operand still transfers one word. Both microMIPS revisions
+    // encode the same FPR number as the scalar register view.
+    if (isMicroMips(STI))
+      TmpInst.setOpcode(MI.getOpcode() == Mips::MFC1_D64 ? Mips::MFC1
+                                                          : Mips::MTC1);
+    break;
   case Mips::DSLL64_32:
   case Mips::SLL64_32:
   case Mips::SLL64_64:
