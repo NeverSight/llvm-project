@@ -52,7 +52,7 @@ let DecoderNamespace = "MicroMips" in {
   def SUXC1_MM : MMRel, SWXC1_FT<"suxc1", FGR64Opnd>,
                  SWXC1_FM_MM<0x188>, FGR_64, ISA_MICROMIPS32_NOT_MIPS32R6;
 }
-let isCodeGenOnly = 1 in {
+let isCodeGenOnly = 1, DecoderNamespace = "MicroMips" in {
 def FCMP_S32_MM : MMRel, CEQS_FT<"s", FGR32, MipsFPCmp>,
                   CEQS_FM_MM<0>, ISA_MICROMIPS32_NOT_MIPS32R6 {
   // FIXME: This is a required to work around the fact that these instructions
@@ -248,6 +248,13 @@ let DecoderNamespace = "MicroMips" in {
 }
 
 let DecoderNamespace = "MicroMipsFP64" in {
+  def MOVZ_I_D64_MM : CMov_I_F_FT<"movz.d", GPR32Opnd, FGR64Opnd>,
+                      CMov_I_F_FM_MM<0x78, 1>,
+                      ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+  def MOVN_I_D64_MM : CMov_I_F_FT<"movn.d", GPR32Opnd, FGR64Opnd>,
+                      CMov_I_F_FM_MM<0x38, 1>,
+                      ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+
   def MTHC1_D64_MM : MTC1_64_FT<"mthc1", FGR64Opnd, GPR32Opnd>,
                      MFC1_FM_MM<0xe0>, ISA_MICROMIPS, FGR_64;
   def MFHC1_D64_MM : MFC1_FT<"mfhc1", GPR32Opnd, FGR64Opnd>,
@@ -299,7 +306,7 @@ let DecoderNamespace = "MicroMips",  DecoderMethod = "DecodeFMemMMR2" in {
                 LW_FM_MM<0x26>, ISA_MICROMIPS;
 }
 
-let DecoderNamespace = "Mips64", DecoderMethod = "DecodeFMemMMR2" in {
+let DecoderNamespace = "MicroMipsFP64", DecoderMethod = "DecodeFMemMMR2" in {
   def LDC1_MM_D64 : MMRel, LW_FT<"ldc1", FGR64Opnd, mem_mm_16, load>,
                     LW_FM_MM<0x2f>, ISA_MICROMIPS, FGR_64 {
     let BaseOpcode = "LDC164";
@@ -475,3 +482,10 @@ defm : MovzPats1<GPR32, AFGR64, MOVZ_I_D32_MM, XOR_MM>,
        ISA_MICROMIPS32_NOT_MIPS32R6, FGR_32;
 defm : MovnPats<GPR32, AFGR64, MOVN_I_D32_MM, XOR_MM>,
        ISA_MICROMIPS32_NOT_MIPS32R6, FGR_32;
+
+defm : MovzPats0<GPR32, FGR64, MOVZ_I_D64_MM, SLT_MM, SLTu_MM, SLTi_MM,
+                 SLTiu_MM>, ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+defm : MovzPats1<GPR32, FGR64, MOVZ_I_D64_MM, XOR_MM>,
+       ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+defm : MovnPats<GPR32, FGR64, MOVN_I_D64_MM, XOR_MM>,
+       ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
