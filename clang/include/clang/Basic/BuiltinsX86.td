@@ -828,6 +828,8 @@ let Features = "shstk", Attributes = [NoThrow] in {
   def rdsspd : X86Builtin<"unsigned int(unsigned int)">;
   def saveprevssp : X86Builtin<"void()">;
   def rstorssp : X86Builtin<"void(void *)">;
+  def rstorssp_cf : X86Builtin<"unsigned char(void *)">;
+  def saveprevssp_cf : X86Builtin<"void(unsigned int)">;
   def wrssd : X86Builtin<"void(unsigned int, void *)">;
   def wrussd : X86Builtin<"void(unsigned int, void *)">;
   def setssbsy : X86Builtin<"void()">;

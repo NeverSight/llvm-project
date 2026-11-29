@@ -1069,6 +1069,11 @@ let TargetPrefix = "x86" in {
               Intrinsic<[], [], []>;
   def int_x86_rstorssp : ClangBuiltin<"__builtin_ia32_rstorssp">,
               Intrinsic<[], [llvm_ptr_ty], []>;
+  // These forms carry the restore-token alignment bit across lifted code.
+  def int_x86_rstorssp_cf : ClangBuiltin<"__builtin_ia32_rstorssp_cf">,
+              Intrinsic<[llvm_i8_ty], [llvm_ptr_ty], []>;
+  def int_x86_saveprevssp_cf : ClangBuiltin<"__builtin_ia32_saveprevssp_cf">,
+              Intrinsic<[], [llvm_i32_ty], []>;
   def int_x86_wrssd : ClangBuiltin<"__builtin_ia32_wrssd">,
               Intrinsic<[], [llvm_i32_ty, llvm_ptr_ty], []>;
   def int_x86_wrssq : ClangBuiltin<"__builtin_ia32_wrssq">,
