@@ -309,9 +309,7 @@ let DecoderNamespace = "MicroMips",  DecoderMethod = "DecodeFMemMMR2" in {
     let BaseOpcode = "LDC132";
   }
   def SDC1_MM_D32 : MMRel, SW_FT<"sdc1", AFGR64Opnd, mem_mm_16, store>,
-                    LW_FM_MM<0x2e>, ISA_MICROMIPS, FGR_32 {
-    let BaseOpcode = "SDC164";
-  }
+                    LW_FM_MM<0x2e>, ISA_MICROMIPS, FGR_32;
   def LWC1_MM : MMRel, LW_FT<"lwc1", FGR32Opnd, mem_mm_16, load>,
                 LW_FM_MM<0x27>, ISA_MICROMIPS;
   def SWC1_MM : MMRel, SW_FT<"swc1", FGR32Opnd, mem_mm_16, store>,
@@ -319,14 +317,12 @@ let DecoderNamespace = "MicroMips",  DecoderMethod = "DecodeFMemMMR2" in {
 }
 
 let DecoderNamespace = "MicroMipsFP64", DecoderMethod = "DecodeFMemMMR2" in {
-  def LDC1_MM_D64 : MMRel, LW_FT<"ldc1", FGR64Opnd, mem_mm_16, load>,
+  def LDC1_MM_D64 : MMRel<1>, LW_FT<"ldc1", FGR64Opnd, mem_mm_16, load>,
                     LW_FM_MM<0x2f>, ISA_MICROMIPS, FGR_64 {
     let BaseOpcode = "LDC164";
   }
-  def SDC1_MM_D64 : MMRel, SW_FT<"sdc1", FGR64Opnd, mem_mm_16, store>,
-                    LW_FM_MM<0x2e>, ISA_MICROMIPS, FGR_64 {
-    let BaseOpcode = "SDC164";
-  }
+  def SDC1_MM_D64 : MMRel<1>, SW_FT<"sdc1", FGR64Opnd, mem_mm_16, store>,
+                    LW_FM_MM<0x2e>, ISA_MICROMIPS, FGR_64;
 }
 
 
