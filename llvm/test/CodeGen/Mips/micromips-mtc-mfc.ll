@@ -27,7 +27,7 @@ define double @foo(double %a, double %b) {
 ; MM6-NEXT:    mtc1 $zero, $f1 # encoding: [0x54,0x01,0x28,0x3b]
 ; MM6-NEXT:    mthc1 $zero, $f1 # encoding: [0x54,0x01,0x38,0x3b]
 ; MM6-NEXT:    cmp.ule.d $f1, $f12, $f1 # encoding: [0x54,0x2c,0x09,0xd5]
-; MM6-NEXT:    mfc1 $2, $f1 # encoding: [0x44,0x02,0x08,0x00]
+; MM6-NEXT:    mfc1 $2, $f1 # encoding: [0x54,0x41,0x20,0x3b]
 ; MM6-NEXT:    andi16 $2, $2, 1 # encoding: [0x2d,0x21]
 ; MM6-NEXT:    jrc16 $ra # encoding: [0x47,0xe3]
 entry:
