@@ -4711,6 +4711,33 @@ void PrinterCapstone::searchableTablesEmitMapV() {
   EnumOS << "#endif\n\n";
 }
 
+void PrinterCapstone::emitCompressRegClassCheck(raw_ostream &OS,
+                                                CodeGenTarget &Target,
+                                                Record *Class,
+                                                unsigned OpIdx) const {
+  StringRef Name = Target.getName();
+  if (Name == "RISCV") {
+    const auto &Members = Target.getRegisterClass(Class).getMembers();
+    if (!Members.empty()) {
+      // Members is a set, so equal span and cardinality exclude any holes.
+      auto Bounds = std::minmax_element(
+          Members.begin(), Members.end(), [](const auto *A, const auto *B) {
+            return A->EnumValue < B->EnumValue;
+          });
+      const auto *First = *Bounds.first;
+      const auto *Last = *Bounds.second;
+      if (Last->EnumValue - First->EnumValue + 1 == Members.size()) {
+        OS << "RISCV_COMPRESS_CONTAINS(MI, " << Name << "::" << Class->getName()
+           << "RegClassID, MI.getOperand(" << OpIdx << ").getReg(), " << Name
+           << "::" << First->getName() << ", " << Name << "::"
+           << Last->getName() << ')';
+        return;
+      }
+    }
+  }
+  PrinterLLVM::emitCompressRegClassCheck(OS, Target, Class, OpIdx);
+}
+
 void PrinterCapstone::compressInstEmitterEmitCompressInstEmitter(raw_ostream &OS, EmitterType EType,
      CodeGenTarget &Target, SmallVector<CompressPat, 4> &CompressPatterns) {
       std::string CppOutput;
@@ -4720,7 +4747,18 @@ void PrinterCapstone::compressInstEmitterEmitCompressInstEmitter(raw_ostream &OS
 
       // try to patch C++-isms in the output till it's valid C
       std::string COutput = translateToC(Target.getName().str(), CppOutput);
+      if (Target.getName() == "RISCV" && EType == EmitterType::Compress)
+        OS << R"cgen(#ifdef CAPSTONE_RISCV_ONLY
+#define RISCV_COMPRESS_CONTAINS(MI, Class, Reg, First, Last) \
+  ((unsigned)((Reg) - (First)) <= (unsigned)((Last) - (First)))
+#else
+#define RISCV_COMPRESS_CONTAINS(MI, Class, Reg, First, Last) \
+  MCRegisterClass_contains(MCRegisterInfo_getRegClass((MI)->MRI, (Class)), (Reg))
+#endif
+)cgen";
       OS << COutput;
+      if (Target.getName() == "RISCV" && EType == EmitterType::CheckCompress)
+        OS << "\n#undef RISCV_COMPRESS_CONTAINS\n";
 }
 
 } // end namespace llvm

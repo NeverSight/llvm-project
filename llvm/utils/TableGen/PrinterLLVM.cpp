@@ -6431,6 +6431,14 @@ void PrinterLLVM::searchableTablesEmitMapV() { OS << "  };\n\n"; }
  // Backend: CompressInstEmitter
  //---------------------------
 
+void PrinterLLVM::emitCompressRegClassCheck(raw_ostream &OS,
+                                            CodeGenTarget &Target,
+                                            Record *Class, unsigned OpIdx) const {
+  StringRef Name = Target.getName();
+  OS << Name << "MCRegisterClasses[" << Name << "::" << Class->getName()
+     << "RegClassID].contains(MI.getOperand(" << OpIdx << ").getReg())";
+}
+
 void PrinterLLVM::compressInstEmitterEmitCompressInstEmitter(raw_ostream &OS, EmitterType EType,
  CodeGenTarget &Target, SmallVector<CompressPat, 4> &CompressPatterns) {
   // CodeGenTarget &Target = *CITarget;
@@ -6639,13 +6647,12 @@ void PrinterLLVM::compressInstEmitterEmitCompressInstEmitter(raw_ostream &OS, Em
           // This is a register operand. Check the register class.
           // Don't check register class if this is a tied operand, it was done
           // for the operand its tied to.
-          if (DestOperand.getTiedRegister() == -1)
+          if (DestOperand.getTiedRegister() == -1) {
             CondStream.indent(6)
-                << "(MI.getOperand(" << OpIdx << ").isReg()) &&\n"
-                << "      (" << TargetName << "MCRegisterClasses[" << TargetName
-                << "::" << ClassRec->getName()
-                << "RegClassID].contains(MI.getOperand(" << OpIdx
-                << ").getReg())) &&\n";
+                << "(MI.getOperand(" << OpIdx << ").isReg()) &&\n      (";
+            emitCompressRegClassCheck(CondStream, Target, ClassRec, OpIdx);
+            CondStream << ") &&\n";
+          }
 
           if (CompressOrUncompress)
             CodeStream.indent(6)

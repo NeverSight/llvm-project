@@ -1,0 +1,15 @@
+# RUN: llvm-tblgen -gen-compress-inst-emitter --printerLang=CCS -I %p/../../include -I %p/../../lib/Target/RISCV %p/../../lib/Target/RISCV/RISCV.td | FileCheck %s
+
+# A consecutive class can use its register bounds. The class excluding X0
+# and X2 has a hole and must still test the register-class bit set.
+# CHECK: #ifdef CAPSTONE_RISCV_ONLY
+# CHECK: #define RISCV_COMPRESS_CONTAINS(MI, Class, Reg, First, Last)
+# CHECK: #ifdef GEN_COMPRESS_INSTR
+# CHECK: RISCV_COMPRESS_CONTAINS(MI, RISCV_GPRNoX0RegClassID,
+# CHECK-SAME: RISCV_X1, RISCV_X31)
+# CHECK: MCRegisterClass_contains(MCRegisterInfo_getRegClass(MI->MRI, RISCV_GPRNoX0X2RegClassID),
+# CHECK: #ifdef GEN_UNCOMPRESS_INSTR
+# CHECK: RISCV_COMPRESS_CONTAINS(MI,
+# CHECK: #ifdef GEN_CHECK_COMPRESS_INSTR
+# CHECK: RISCV_COMPRESS_CONTAINS(MI,
+# CHECK: #undef RISCV_COMPRESS_CONTAINS

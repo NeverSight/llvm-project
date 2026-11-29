@@ -1037,6 +1037,8 @@ public:
   //---------------------------
   // Backend: CompressInstEmitter
   //---------------------------
+  virtual void emitCompressRegClassCheck(raw_ostream &OS, CodeGenTarget &Target,
+                                         Record *Class, unsigned OpIdx) const;
   virtual void compressInstEmitterEmitCompressInstEmitter(raw_ostream &OS, EmitterType EType,
      // CompressInstEmitter members (not necessarily all of them, just the needed ones)
      CodeGenTarget &Target, SmallVector<CompressPat, 4> &CompressPatterns);
@@ -1918,6 +1920,8 @@ public:
   void searchableTablesEmitMapV() override;
 
    // Backend: CompressInstEmitter 
+  void emitCompressRegClassCheck(raw_ostream &OS, CodeGenTarget &Target,
+                                 Record *Class, unsigned OpIdx) const override;
    virtual void compressInstEmitterEmitCompressInstEmitter(raw_ostream &OS, EmitterType EType,
      // CompressInstEmitter members (not necessarily all of them, just the needed ones)
      CodeGenTarget &Target, SmallVector<CompressPat, 4> &CompressPatterns) override;
