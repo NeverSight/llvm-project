@@ -677,15 +677,12 @@ def : MipsPat<(i64 immZExt32:$imm),
               (ORi64 (DSLL (ORi64 ZERO_64, (HI16 imm:$imm)), 16),
                      (LO16 imm:$imm))>, MIPS3_GPR64;
 
-// extended loads
-def : MipsPat<(i64 (extloadi1  addr:$src)), (LB64 addr:$src)>, ISA_MIPS3,
-      GPR_64;
-def : MipsPat<(i64 (extloadi8  addr:$src)), (LB64 addr:$src)>, ISA_MIPS3,
-      GPR_64;
-def : MipsPat<(i64 (extloadi16 addr:$src)), (LH64 addr:$src)>, ISA_MIPS3,
-      GPR_64;
-def : MipsPat<(i64 (extloadi32 addr:$src)), (LW64 addr:$src)>, ISA_MIPS3,
-      GPR_64;
+// The GP64 load views also have microMIPS encodings. This includes n32
+// GOT entries passed in 64-bit argument registers.
+def : MipsPat<(i64 (extloadi1  addr:$src)), (LB64 addr:$src)>, MIPS3_GPR64;
+def : MipsPat<(i64 (extloadi8  addr:$src)), (LB64 addr:$src)>, MIPS3_GPR64;
+def : MipsPat<(i64 (extloadi16 addr:$src)), (LH64 addr:$src)>, MIPS3_GPR64;
+def : MipsPat<(i64 (extloadi32 addr:$src)), (LW64 addr:$src)>, MIPS3_GPR64;
 
 // hi/lo relocs
 let AdditionalPredicates = [NotInMicroMips] in
