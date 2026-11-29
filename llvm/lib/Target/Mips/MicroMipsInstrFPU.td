@@ -62,7 +62,7 @@ def FCMP_S32_MM : MMRel, CEQS_FT<"s", FGR32, MipsFPCmp>,
 }
 
 def FCMP_D32_MM : MMRel, CEQS_FT<"d", AFGR64, MipsFPCmp>,
-                  CEQS_FM_MM<1>, ISA_MICROMIPS32_NOT_MIPS32R6 {
+                  CEQS_FM_MM<1>, ISA_MICROMIPS32_NOT_MIPS32R6, FGR_32 {
   // FIXME: This is a required to work around the fact that these instructions
   //        only use $fcc0. Ideally, MipsFPCmp nodes could be removed and the
   //        fcc register set is used directly.
@@ -248,6 +248,18 @@ let DecoderNamespace = "MicroMips" in {
 }
 
 let DecoderNamespace = "MicroMipsFP64" in {
+  def MOVT_D64_MM : CMov_F_F_FT<"movt.d", FGR64Opnd, MipsCMovFP_T>,
+                    CMov_F_F_FM_MM<0x60, 1>,
+                    ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+  def MOVF_D64_MM : CMov_F_F_FT<"movf.d", FGR64Opnd, MipsCMovFP_F>,
+                    CMov_F_F_FM_MM<0x20, 1>,
+                    ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;
+  def FCMP_D64_MM : CEQS_FT<"d", FGR64, MipsFPCmp>, CEQS_FM_MM<1>,
+                    ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64 {
+    let isCodeGenOnly = 1;
+    bits<3> fcc = 0;
+  }
+
   def MOVZ_I_D64_MM : CMov_I_F_FT<"movz.d", GPR32Opnd, FGR64Opnd>,
                       CMov_I_F_FM_MM<0x78, 1>,
                       ISA_MICROMIPS32_NOT_MIPS32R6, FGR_64;

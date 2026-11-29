@@ -130,16 +130,6 @@ let DecoderNamespace = "MicroMips64" in {
                          ROUND_W_FM_MM<1, 0x8c>, ISA_MICROMIPS64_PRE_R6, FGR_64;
   }
 
-  def MOVT_D64_MM : CMov_F_F_FT<"movt.d", FGR64Opnd, MipsCMovFP_T>,
-                    CMov_F_F_FM_MM<0x60, 1>, ISA_MICROMIPS64_PRE_R6, FGR_64;
-  def MOVF_D64_MM : CMov_F_F_FT<"movf.d", FGR64Opnd, MipsCMovFP_F>,
-                    CMov_F_F_FM_MM<0x20, 1>, ISA_MICROMIPS64_PRE_R6, FGR_64;
-  def FCMP_D64_MM : CEQS_FT<"d", FGR64, MipsFPCmp>, CEQS_FM_MM<1>,
-                    ISA_MICROMIPS64_PRE_R6, FGR_64 {
-    let isCodeGenOnly = 1;
-    bits<3> fcc = 0;
-  }
-
   let DecoderMethod = "DecodeMemMMImm12<Mips::GPR64RegClassID>" in {
     def LWU64_MM : LoadWordUnsignedMM<GPR64Opnd>, ISA_MICROMIPS64R2;
     def LDL_MM : LoadLeftRightMM<"ldl", MipsLDL, GPR64Opnd, mem_simm12>,
