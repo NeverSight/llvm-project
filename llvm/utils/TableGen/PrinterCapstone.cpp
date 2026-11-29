@@ -1092,24 +1092,22 @@ static void patchIsBareSymbolRef(std::string TargetName, std::string &Code) {
   }
 }
 
-static void patchIsUintIsShiftedUInt(std::string TargetName,
-                                     std::string &Code) {
-  std::string FindIsUint = "is(U)?Int_([0-9]+)\\("
-                           "([^)]+)"
-                           "\\)";
-  std::string ReplaceIsUint = "is\\1IntN(\\2, \\3)";
-  Regex FindIsUintR = Regex(FindIsUint);
-  while (FindIsUintR.match(Code)) {
-    Code = FindIsUintR.sub(ReplaceIsUint, Code);
+// A full compressor body can still contain C++ template calls after
+// patchTemplateArgs encounters a comparison or a member-access arrow.
+// Match only the callee, so nested expressions in its argument are preserved.
+static void patchIntegerWidthPredicates(std::string &Code) {
+  for (StringRef Pattern : {"is(U)?Int_([0-9]+)\\(",
+                            "is(U)?Int<([0-9]+)>\\("}) {
+    const Regex Call(Pattern);
+    while (Call.match(Code))
+      Code = Call.sub("is\\1IntN(\\2, ", Code);
   }
 
-  std::string FindIsShiftedUint = "isShifted(U)?Int_([0-9]+)_([0-9]+)\\("
-                                  "([^)]+)"
-                                  "\\)";
-  std::string ReplaceIsShiftedUint = "isShifted\\1IntN(\\2, \\3, \\4)";
-  Regex FindIsShiftedUintR = Regex(FindIsShiftedUint);
-  while (FindIsShiftedUintR.match(Code)) {
-    Code = FindIsShiftedUintR.sub(ReplaceIsShiftedUint, Code);
+  for (StringRef Pattern : {"isShifted(U)?Int_([0-9]+)_([0-9]+)\\(",
+                            "isShifted(U)?Int<([0-9]+),[[:space:]]*([0-9]+)>\\("}) {
+    const Regex Call(Pattern);
+    while (Call.match(Code))
+      Code = Call.sub("isShifted\\1IntN(\\2, \\3, ", Code);
   }
 }
 
@@ -1136,7 +1134,7 @@ std::string PrinterCapstone::translateToC(std::string const &TargetName,
     patchSetOpcode(TargetName, PatchedCode);
     patchGetOpcode(TargetName, PatchedCode);
     patchIsBareSymbolRef(TargetName, PatchedCode);
-    patchIsUintIsShiftedUInt(TargetName, PatchedCode);
+    patchIntegerWidthPredicates(PatchedCode);
     patchRISCVValidateCompressedInst(PatchedCode);
   }
 

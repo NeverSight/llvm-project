@@ -1,0 +1,7 @@
+# RUN: llvm-tblgen -gen-compress-inst-emitter --printerLang=CCS -I %p/../../include -I %p/../../lib/Target/RISCV %p/../../lib/Target/RISCV/RISCV.td | FileCheck %s --implicit-check-not='isUInt<'
+
+# Both compression directions use the nonzero shift operand predicate.
+# CHECK: return isUIntN(6, Imm) && (Imm != 0);
+# CHECK-NEXT: return isUIntN(5, Imm) && (Imm != 0);
+# CHECK: return isUIntN(6, Imm) && (Imm != 0);
+# CHECK-NEXT: return isUIntN(5, Imm) && (Imm != 0);
