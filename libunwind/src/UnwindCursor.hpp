@@ -1061,13 +1061,13 @@ private:
 #endif
 
   typename R::reg_t getIPForUnwindInfo() {
-    typename R::reg_t ip = this->getReg(UNW_REG_IP);
     // MIPS16 and microMIPS carry their ISA in the return address. DWARF
-    // ranges and CFI locations describe instruction bytes.
+    // ranges and CFI locations describe instruction bytes. Read the known
+    // register directly at the cursor's ABI word width (including n32).
     if (R::getArch() == REGISTERS_MIPS_O32 ||
         R::getArch() == REGISTERS_MIPS_NEWABI)
-      ip &= ~static_cast<typename R::reg_t>(1);
-    return ip;
+      return UnwindCursor::getReg(UNW_REG_IP) & ~unw_word_t(1);
+    return this->getReg(UNW_REG_IP);
   }
 
 #if defined(_LIBUNWIND_SUPPORT_DWARF_UNWIND)
