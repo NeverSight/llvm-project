@@ -1,0 +1,66 @@
+## The n32 and o32 objects below use ELF32, 64-bit GPRs and wide FPRs.
+## The independent byte sequences are dmfc1, dmtc1 and dsll.
+# RUN: yaml2obj %s -o %t.n32be
+# RUN: llvm-objdump -d %t.n32be | FileCheck %s --check-prefix=WIDE
+# RUN: yaml2obj -DORDER=LSB -DTEXT=60543B2446543B2C43580088 -DABI=EF_MIPS_ABI_O32 %s -o %t.o32le
+# RUN: llvm-objdump -d %t.o32le | FileCheck %s --check-prefix=WIDE
+# RUN: yaml2obj -DCPR1=REG_128 %s -o %t.msa
+# RUN: llvm-objdump -d %t.msa | FileCheck %s --check-prefix=WIDE
+# RUN: llvm-objdump -d --mattr=-fp64 %t.n32be | FileCheck %s --check-prefix=NARROW
+
+## A narrow CPR1 record or an unrecognized version cannot enable wide
+## transfers. The unaffected integer shift remains decodable.
+# RUN: yaml2obj -DCPR1=REG_32 %s -o %t.narrow
+# RUN: llvm-objdump -d %t.narrow | FileCheck %s --check-prefix=NARROW
+# RUN: llvm-objdump -d --mattr=+fp64 %t.narrow | FileCheck %s --check-prefix=WIDE
+# RUN: yaml2obj -DCPR1=REG_NONE %s -o %t.none
+# RUN: llvm-objdump -d %t.none | FileCheck %s --check-prefix=NARROW
+# RUN: yaml2obj --docnum=2 %s -o %t.no-record
+# RUN: llvm-objdump -d %t.no-record | FileCheck %s --check-prefix=NARROW
+# RUN: yaml2obj -DVERSION=1 %s -o %t.future
+# RUN: llvm-objdump -d %t.future | FileCheck %s --check-prefix=NARROW
+
+# RUN: yaml2obj -DSIZE=8 %s -o %t.truncated
+# RUN: not llvm-objdump -d %t.truncated 2>&1 | FileCheck %s --check-prefix=TRUNCATED
+# TRUNCATED: error: {{.*}}MIPS ABI flags section is too small
+
+# WIDE:        0: {{.*}} dmfc1 $3, $f0
+# WIDE-NEXT:   4: {{.*}} dmtc1 $2, $f6
+# WIDE-NEXT:   8: {{.*}} dsll $2, $3, 0x11
+# NARROW:      0: {{.*}} <unknown>
+# NARROW-NEXT: 4: {{.*}} <unknown>
+# NARROW-NEXT: 8: {{.*}} dsll $2, $3, 0x11
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2[[ORDER=MSB]]
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_ARCH_64R2, EF_MIPS_MICROMIPS, [[ABI=EF_MIPS_ABI2]] ]
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Content: '[[TEXT=5460243B54462C3B58438800]]'
+  - Name:        .MIPS.abiflags
+    Type:        SHT_MIPS_ABIFLAGS
+    ISA:         MIPS64
+    ISARevision: 2
+    GPRSize:     REG_64
+    CPR1Size:    [[CPR1=REG_64]]
+    Version:     [[VERSION=0]]
+    ShSize:      [[SIZE=24]]
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2MSB
+  Type:    ET_REL
+  Machine: EM_MIPS
+  Flags:   [ EF_MIPS_ARCH_64R2, EF_MIPS_MICROMIPS, EF_MIPS_ABI2 ]
+Sections:
+  - Name:    .text
+    Type:    SHT_PROGBITS
+    Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
+    Content: '5460243B54462C3B58438800'
