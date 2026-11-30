@@ -428,22 +428,21 @@ ProcessInfo sys::Wait(const ProcessInfo &PI,
     ProcStat->reset();
   DWORD WaitStatus = WaitForSingleObject(PI.Process, milliSecondsToWait);
   if (WaitStatus == WAIT_TIMEOUT) {
-    if (!Polling && *SecondsToWait > 0) {
-      if (!TerminateProcess(PI.Process, 1)) {
-        if (ErrMsg)
-          MakeErrMsg(ErrMsg, "Failed to terminate timed-out program");
-
-        // -2 indicates a crash or timeout as opposed to failure to execute.
-        WaitResult.ReturnCode = -2;
-        CloseHandle(PI.Process);
-        return WaitResult;
-      }
-      WaitForSingleObject(PI.Process, INFINITE);
-      CloseHandle(PI.Process);
-    } else {
-      // Non-blocking wait.
+    if (Polling || *SecondsToWait == 0)
       return ProcessInfo();
+
+    if (!TerminateProcess(PI.Process, 1)) {
+      if (ErrMsg)
+        MakeErrMsg(ErrMsg, "Failed to terminate timed-out program");
+    } else if (WaitForSingleObject(PI.Process, INFINITE) != WAIT_OBJECT_0) {
+      if (ErrMsg)
+        MakeErrMsg(ErrMsg, "Failed waiting for timed-out program");
+    } else if (ErrMsg) {
+      *ErrMsg = "Child timed out";
     }
+    CloseHandle(PI.Process);
+    WaitResult.ReturnCode = -2;
+    return WaitResult;
   }
 
   // Get process execution statistics.
@@ -465,7 +464,7 @@ ProcessInfo sys::Wait(const ProcessInfo &PI,
   // Get its exit status.
   DWORD status;
   BOOL rc = GetExitCodeProcess(PI.Process, &status);
-  DWORD err = GetLastError();
+  DWORD err = rc ? ERROR_SUCCESS : GetLastError();
   if (err != ERROR_INVALID_HANDLE)
     CloseHandle(PI.Process);
 
