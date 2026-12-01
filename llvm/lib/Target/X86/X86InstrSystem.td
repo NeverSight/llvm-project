@@ -648,9 +648,12 @@ let SchedRW = [WriteSystem] in {
                      [(set GR64:$dst, (int_x86_rdsspq GR64:$src))]>, TB, XS;
     }
 
-    let Defs = [SSP] in {
+    let Defs = [SSP], hasSideEffects = 1,
+        mayLoad = 1, mayStore = 1 in {
       def SAVEPREVSSP : I<0x01, MRM_EA, (outs), (ins), "saveprevssp",
                        [(int_x86_saveprevssp)]>, TB, XS;
+    }
+    let Defs = [SSP, EFLAGS], hasSideEffects = 1, mayLoad = 1, mayStore = 1 in {
       def RSTORSSP : I<0x01, MRM5m, (outs), (ins i32mem:$src),
                        "rstorssp\t$src",
                        [(int_x86_rstorssp addr:$src)]>, TB, XS;
@@ -693,7 +696,8 @@ let Predicates = [HasEGPR, In64BitMode] in {
                          [(int_x86_setssbsy)]>, TB, XS;
     } // Uses SSP
 
-    def CLRSSBSY : I<0xAE, MRM6m, (outs), (ins i32mem:$src),
+    let Defs = [SSP, EFLAGS], mayLoad = 1, mayStore = 1, hasSideEffects = 1 in
+    def CLRSSBSY : I<0xAE, MRM6m, (outs), (ins i64mem:$src),
                      "clrssbsy\t$src",
                      [(int_x86_clrssbsy addr:$src)]>, TB, XS;
   } // Defs SSP

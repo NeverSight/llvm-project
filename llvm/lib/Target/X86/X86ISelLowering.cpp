@@ -31338,6 +31338,38 @@ static SDValue LowerINTRINSIC_W_CHAIN(SDValue Op, const X86Subtarget &Subtarget,
     case Intrinsic::x86_enclu_bounded32:
       return lowerSGXFallthrough(Op, Subtarget, DAG);
 
+    case Intrinsic::x86_clrssbsy_cf:
+    case Intrinsic::x86_rstorssp_cf: {
+      const SDLoc DL(Op);
+      const MVT PtrVT = Subtarget.is64Bit() ? MVT::i64 : MVT::i32;
+      const unsigned Opcode = IntNo == Intrinsic::x86_rstorssp_cf
+                                  ? X86::RSTORSSP : X86::CLRSSBSY;
+      auto *TokenOp = DAG.getMachineNode(
+          Opcode, DL, DAG.getVTList(MVT::Other, MVT::Glue),
+          {Op.getOperand(2), DAG.getTargetConstant(1, DL, MVT::i8),
+           DAG.getRegister(0, PtrVT), DAG.getTargetConstant(0, DL, MVT::i32),
+           DAG.getRegister(0, MVT::i16), Op.getOperand(0)});
+      SDValue Carry(DAG.getMachineNode(
+                        X86::SETCCr, DL, MVT::i8,
+                        {DAG.getTargetConstant(X86::COND_B, DL, MVT::i8),
+                         SDValue(TokenOp, 1)}),
+                    0);
+      return DAG.getMergeValues({Carry, SDValue(TokenOp, 0)}, DL);
+    }
+    case Intrinsic::x86_saveprevssp_cf: {
+      const SDLoc DL(Op);
+      auto *Carry = DAG.getMachineNode(
+          X86::BT32ri8, DL, DAG.getVTList(MVT::Other, MVT::Glue),
+          {Op.getOperand(2), DAG.getTargetConstant(0, DL, MVT::i8),
+           Op.getOperand(0)});
+      // Only the explicit-carry intrinsic promises a value for EFLAGS.
+      // Give this machine instruction the physical use that keeps BT live.
+      return SDValue(
+          DAG.getMachineNode(X86::SAVEPREVSSP, DL, MVT::Other,
+                             {DAG.getRegister(X86::EFLAGS, MVT::i32),
+                              SDValue(Carry, 0), SDValue(Carry, 1)}),
+          0);
+    }
     case Intrinsic::x86_getsec_bounded:
     case Intrinsic::x86_getsec_bounded32:
       return lowerGetsecBounded(Op, Subtarget, DAG);
