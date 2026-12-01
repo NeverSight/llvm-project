@@ -480,10 +480,12 @@ jobs:
           # CTest gives only the probe an empty PATH and invalid legacy tool
           # setting, and enforces its 30-second deadline. Build tools retain PATH.
           ctest --test-dir "$smoke_build" --output-on-failure --no-tests=error
-          mips_smoke_build="${RUNNER_TEMP}/mips-package-smoke"
-          cmake -S llvm/utils/neverd-mips-smoke -B "$mips_smoke_build" -G Ninja "${cmake_args[@]}"
-          cmake --build "$mips_smoke_build" --parallel 2
-          ctest --test-dir "$mips_smoke_build" --output-on-failure --no-tests=error
+          for arch in mips x86; do
+            arch_build="${RUNNER_TEMP}/$arch-package-smoke"
+            cmake -S "llvm/utils/neverd-$arch-smoke" -B "$arch_build" -G Ninja "${cmake_args[@]}"
+            cmake --build "$arch_build" --parallel 2
+            ctest --test-dir "$arch_build" --output-on-failure --no-tests=error
+          done
 
       - name: Consume relocated Windows package without external tools
         if: runner.os == 'Windows'
@@ -516,17 +518,19 @@ jobs:
             # and 30-second deadline without changing the build-tool environment.
             ctest --test-dir $smokeBuild --output-on-failure --no-tests=error
             if ($LASTEXITCODE -ne 0) { throw 'Installed LLVM package smoke execution failed' }
-            $mipsSmokeBuild = Join-Path $env:RUNNER_TEMP 'mips-package-smoke'
-            cmake -S llvm/utils/neverd-mips-smoke -B $mipsSmokeBuild -G Ninja `
-              -DCMAKE_BUILD_TYPE=Release `
-              -DCMAKE_C_COMPILER=clang-cl `
-              -DCMAKE_CXX_COMPILER=clang-cl `
-              "-DNEVERD_LLVM_PACKAGE_ROOT=$relocated"
-            if ($LASTEXITCODE -ne 0) { throw 'MIPS package smoke configuration failed' }
-            cmake --build $mipsSmokeBuild --parallel 2
-            if ($LASTEXITCODE -ne 0) { throw 'MIPS package smoke build failed' }
-            ctest --test-dir $mipsSmokeBuild --output-on-failure --no-tests=error
-            if ($LASTEXITCODE -ne 0) { throw 'MIPS package smoke execution failed' }
+            foreach ($arch in 'mips', 'x86') {
+              $archBuild = Join-Path $env:RUNNER_TEMP "$arch-package-smoke"
+              cmake -S "llvm/utils/neverd-$arch-smoke" -B $archBuild -G Ninja `
+                -DCMAKE_BUILD_TYPE=Release `
+                -DCMAKE_C_COMPILER=clang-cl `
+                -DCMAKE_CXX_COMPILER=clang-cl `
+                "-DNEVERD_LLVM_PACKAGE_ROOT=$relocated"
+              if ($LASTEXITCODE -ne 0) { throw "$arch package smoke configuration failed" }
+              cmake --build $archBuild --parallel 2
+              if ($LASTEXITCODE -ne 0) { throw "$arch package smoke build failed" }
+              ctest --test-dir $archBuild --output-on-failure --no-tests=error
+              if ($LASTEXITCODE -ne 0) { throw "$arch package smoke execution failed" }
+            }
           } finally {
             Move-Item -LiteralPath $relocated -Destination $dest
           }
