@@ -4,7 +4,7 @@
 // RUN: %clang_cc1 -triple i386-unknown-linux-gnu -fsyntax-only %s
 
 #ifdef __x86_64__
-#if !__has_builtin(__builtin_ia32_ud0)
+#if !defined(__X86_NAKED_UD0__) || !__has_builtin(__builtin_ia32_ud0)
 #error missing x64 UD0 builtin
 #endif
 void fault(void) {
@@ -27,6 +27,6 @@ void invalid(int n) {
   __builtin_ia32_ud0(3, 0xc00b0f, 0); // expected-error {{invalid argument 'UD0 encoding'}}
 }
 #endif
-#elif __has_builtin(__builtin_ia32_ud0)
+#elif defined(__X86_NAKED_UD0__) || __has_builtin(__builtin_ia32_ud0)
 #error UD0 encoding builtin requires an x64 target
 #endif
