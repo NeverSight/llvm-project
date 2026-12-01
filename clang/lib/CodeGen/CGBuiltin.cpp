@@ -6753,6 +6753,11 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     }
 
     Value *V = Builder.CreateCall(F, Args);
+    if (IntrinsicID == Intrinsic::x86_ud0) {
+      Builder.CreateUnreachable();
+      EmitBlock(createBasicBlock("ud0.cont"));
+      return RValue::get(nullptr);
+    }
     QualType BuiltinRetType = E->getType();
 
     llvm::Type *RetTy = VoidTy;

@@ -1,0 +1,25 @@
+cmake_minimum_required(VERSION 3.20)
+project(NeverDX86PackageSmoke LANGUAGES C CXX)
+
+if(NOT NEVERD_LLVM_PACKAGE_ROOT)
+  message(FATAL_ERROR "Pass NEVERD_LLVM_PACKAGE_ROOT for the installed LLVM package")
+endif()
+get_filename_component(LLVM_DIR "${NEVERD_LLVM_PACKAGE_ROOT}/lib/cmake/llvm" ABSOLUTE)
+find_package(LLVM REQUIRED CONFIG PATHS "${LLVM_DIR}" NO_DEFAULT_PATH)
+if(LLVM_BUILD_BINARY_DIR)
+  message(FATAL_ERROR "The x86 package test requires an installed SDK")
+endif()
+
+add_executable(neverd-x86-smoke main.cpp)
+target_compile_features(neverd-x86-smoke PRIVATE cxx_std_17)
+target_include_directories(neverd-x86-smoke SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+add_definitions(${LLVM_DEFINITIONS})
+target_link_libraries(neverd-x86-smoke PRIVATE LLVMX86CodeGen LLVMAsmParser LLVMObject)
+
+enable_testing()
+set(fixtures "${CMAKE_CURRENT_SOURCE_DIR}/../../test/CodeGen/X86")
+foreach(level O0 O2)
+  add_test(NAME NeverDX86PackageSmoke-${level} COMMAND neverd-x86-smoke ${level}
+    "${fixtures}/ud0-encoding.ll" "${fixtures}/cet-shadow-stack-carry.ll")
+  set_tests_properties(NeverDX86PackageSmoke-${level} PROPERTIES TIMEOUT 30 ENVIRONMENT "PATH=")
+endforeach()

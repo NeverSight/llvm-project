@@ -98,6 +98,7 @@
 #include "llvm/IR/IntrinsicsARM.h"
 #include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/IntrinsicsWebAssembly.h"
+#include "llvm/IR/IntrinsicsX86.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/MemoryModelRelaxationAnnotations.h"
 #include "llvm/IR/Metadata.h"
@@ -123,6 +124,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/ModRef.h"
 #include "llvm/Support/TimeProfiler.h"
+#include "llvm/Support/X86UD0Encoding.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/Coroutines/CoroInstr.h"
 #include <algorithm>
@@ -6968,6 +6970,17 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
   }
   case Intrinsic::experimental_noalias_scope_decl: {
     NoAliasScopeDecls.push_back(cast<IntrinsicInst>(&Call));
+    break;
+  }
+  case Intrinsic::x86_ud0: {
+    const auto *Size = dyn_cast<ConstantInt>(Call.getArgOperand(0));
+    const auto *Low = dyn_cast<ConstantInt>(Call.getArgOperand(1));
+    const auto *High = dyn_cast<ConstantInt>(Call.getArgOperand(2));
+    std::array<uint8_t, 16> Bytes;
+    Check(Size && Low && High &&
+              X86::unpackUD0Encoding(Size->getZExtValue(), Low->getZExtValue(),
+                                     High->getZExtValue(), Bytes),
+          "invalid x86-64 UD0 encoding", Call);
     break;
   }
   case Intrinsic::preserve_array_access_index:

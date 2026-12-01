@@ -19,6 +19,7 @@
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/APSInt.h"
 #include "llvm/IR/X86NativeMemoryAddress.h"
+#include "llvm/Support/X86UD0Encoding.h"
 #include "llvm/TargetParser/Triple.h"
 #include <bitset>
 
@@ -546,6 +547,24 @@ static bool isX86_32Builtin(unsigned BuiltinID) {
 
 bool SemaX86::CheckBuiltinFunctionCall(const TargetInfo &TI, unsigned BuiltinID,
                                        CallExpr *TheCall) {
+  if (BuiltinID == X86::BI__builtin_ia32_ud0) {
+    uint64_t Words[3];
+    for (unsigned I = 0; I != 3; ++I) {
+      auto *Arg = TheCall->getArg(I);
+      if (Arg->isTypeDependent() || Arg->isValueDependent())
+        return false;
+      llvm::APSInt Value;
+      if (SemaRef.BuiltinConstantArg(TheCall, I, Value))
+        return true;
+      Words[I] = Value.getZExtValue();
+    }
+    std::array<uint8_t, 16> Bytes;
+    if (llvm::X86::unpackUD0Encoding(Words[0], Words[1], Words[2], Bytes))
+      return false;
+    return Diag(TheCall->getBeginLoc(), diag::err_invalid_builtin_argument)
+           << "UD0 encoding" << TheCall->getDirectCallee()
+           << TheCall->getSourceRange();
+  }
   // Check for 32-bit only builtins on a 64-bit target.
   const llvm::Triple &TT = TI.getTriple();
   if (TT.getArch() != llvm::Triple::x86 && isX86_32Builtin(BuiltinID))

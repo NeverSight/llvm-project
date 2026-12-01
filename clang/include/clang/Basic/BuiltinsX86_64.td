@@ -12,6 +12,9 @@
 
 include "clang/Basic/BuiltinsX86Base.td"
 
+let Attributes = [NoThrow, NoReturn] in
+  def ud0 : X86Builtin<"void(_Constant unsigned int, _Constant unsigned long long int, _Constant unsigned long long int)">;
+
 let Attributes = [NoThrow] in {
   def lss64 : X86Builtin<"unsigned long long int(void const *)">;
   def lfs64 : X86Builtin<"unsigned long long int(void const *)">;
