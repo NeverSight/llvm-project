@@ -653,11 +653,11 @@ let AdditionalPredicates = [NotInMicroMips] in {
 }
 
 let DecoderNamespace = "MipsFP64", AdditionalPredicates = [NotInMicroMips] in {
-  def LDC164 : StdMMR6Rel, LW_FT<"ldc1", FGR64Opnd, mem_simm16, load>,
+  def LDC164 : MMRel<1>, StdMMR6Rel, LW_FT<"ldc1", FGR64Opnd, mem_simm16, load>,
                LW_FM<0x35>, ISA_MIPS2, FGR_64 {
     let BaseOpcode = "LDC164";
   }
-  def SDC164 : StdMMR6Rel, SW_FT<"sdc1", FGR64Opnd, mem_simm16, store>,
+  def SDC164 : MMRel<1>, StdMMR6Rel, SW_FT<"sdc1", FGR64Opnd, mem_simm16, store>,
                LW_FM<0x3d>, ISA_MIPS2, FGR_64;
 }
 

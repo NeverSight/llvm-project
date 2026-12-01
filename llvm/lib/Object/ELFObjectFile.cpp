@@ -19,8 +19,10 @@
 #include "llvm/Object/Error.h"
 #include "llvm/Support/ARMAttributeParser.h"
 #include "llvm/Support/ARMBuildAttributes.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/HexagonAttributeParser.h"
+#include "llvm/Support/MipsABIFlags.h"
 #include "llvm/Support/RISCVAttributeParser.h"
 #include "llvm/Support/RISCVAttributes.h"
 #include "llvm/TargetParser/RISCVISAInfo.h"
@@ -97,11 +99,12 @@ ObjectFile::createELFObjectFile(MemoryBufferRef Obj, bool InitContent) {
   return createError("Invalid ELF class");
 }
 
-SubtargetFeatures ELFObjectFileBase::getMIPSFeatures() const {
+Expected<SubtargetFeatures> ELFObjectFileBase::getMIPSFeatures() const {
   SubtargetFeatures Features;
   unsigned PlatformFlags = getPlatformFlags();
 
-  switch (PlatformFlags & ELF::EF_MIPS_ARCH) {
+  unsigned Arch = PlatformFlags & ELF::EF_MIPS_ARCH;
+  switch (Arch) {
   case ELF::EF_MIPS_ARCH_1:
     break;
   case ELF::EF_MIPS_ARCH_2:
@@ -153,6 +156,31 @@ SubtargetFeatures ELFObjectFileBase::getMIPSFeatures() const {
     Features.AddFeature("mips16");
   if (PlatformFlags & ELF::EF_MIPS_MICROMIPS)
     Features.AddFeature("micromips");
+
+  // Both Release 6 ISA features already imply fp64.
+  if (Arch == ELF::EF_MIPS_ARCH_32R6 || Arch == ELF::EF_MIPS_ARCH_64R6)
+    return Features;
+
+  // ELF32 covers n32 and o32 with 64-bit FPRs. The ISA level alone does
+  // not identify the FPR width. All four ELF layouts use the same ABI
+  // flags record, with a byte-sized CPR1 field.
+  for (ELFSectionRef Section : sections()) {
+    if (Section.getType() != ELF::SHT_MIPS_ABIFLAGS)
+      continue;
+    auto Contents = Section.getContents();
+    if (!Contents)
+      return Contents.takeError();
+    using ABIFlags = Elf_Mips_ABIFlags<ELF32LE>;
+    if (Contents->size() < sizeof(ABIFlags))
+      return createError("MIPS ABI flags section is too small");
+    endianness Order = isLittleEndian() ? endianness::little : endianness::big;
+    if (support::endian::read16(Contents->data(), Order) == 0) {
+      uint8_t CPR1 = (*Contents)[offsetof(ABIFlags, cpr1_size)];
+      if (CPR1 == Mips::AFL_REG_64 || CPR1 == Mips::AFL_REG_128)
+        Features.AddFeature("fp64");
+    }
+    break;
+  }
 
   return Features;
 }
