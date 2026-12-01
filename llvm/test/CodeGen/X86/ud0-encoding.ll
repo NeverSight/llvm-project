@@ -1,7 +1,9 @@
 ; RUN: llc -mtriple=x86_64-unknown-linux -O0 -verify-machineinstrs -filetype=obj %s -o %t.o
 ; RUN: llvm-objdump -s -j .ud0 %t.o | FileCheck %s
+; RUN: llvm-objdump -s -j .entry %t.o | FileCheck %s --check-prefix=ENTRY
 ; RUN: llc -mtriple=x86_64-unknown-linux -O2 -verify-machineinstrs -filetype=obj %s -o %t.o
 ; RUN: llvm-objdump -s -j .ud0 %t.o | FileCheck %s
+; RUN: llvm-objdump -s -j .entry %t.o | FileCheck %s --check-prefix=ENTRY
 ; RUN: llvm-objdump -s -j .partial %t.o | FileCheck %s --check-prefix=PARTIAL
 ; RUN: not llc -mtriple=i386-unknown-linux -filetype=null %s 2>&1 | FileCheck %s --check-prefix=ARCH
 ; ARCH: llvm.x86.ud0 requires 64-bit x86
@@ -17,5 +19,11 @@ define void @fault() section ".ud0" {
 
 define void @partial_image() section ".partial" {
   call void @llvm.x86.ud0(i32 6, i64 56367780265743, i64 0)
+  unreachable
+}
+
+; ENTRY: 0000 66666666 66666666 66666666 660fff
+define void @fault_at_entry() naked section ".entry" {
+  call void @llvm.x86.ud0(i32 15, i64 7378697629483820646, i64 71793051540285030)
   unreachable
 }

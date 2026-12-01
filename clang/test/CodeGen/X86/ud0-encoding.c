@@ -12,7 +12,16 @@ void fault(void) {
   // CHECK-NEXT: unreachable
   __builtin_ia32_ud0(10, 0x02012584ff0f4867ULL, 0xff80);
 }
+__attribute__((naked)) void entry_fault(void) {
+  // CHECK-LABEL: define {{.*}}@entry_fault(
+  // CHECK: call void @llvm.x86.ud0(i32 3, i64 12648207, i64 0)
+  // CHECK-NEXT: unreachable
+  __builtin_ia32_ud0(3, 0xc0ff0f, 0);
+}
 #ifdef BAD
+__attribute__((naked)) void other_builtin(void) { // expected-note {{attribute is here}}
+  __builtin_trap(); // expected-error {{non-ASM statement in naked function}}
+}
 void invalid(int n) {
   __builtin_ia32_ud0(3, n, 0); // expected-error {{must be a constant integer}}
   __builtin_ia32_ud0(3, 0xc00b0f, 0); // expected-error {{invalid argument 'UD0 encoding'}}

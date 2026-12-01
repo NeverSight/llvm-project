@@ -34,6 +34,7 @@
 #include "clang/Basic/HLSLRuntime.h"
 #include "clang/Basic/PartialDiagnostic.h"
 #include "clang/Basic/SourceManager.h"
+#include "clang/Basic/TargetBuiltins.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Lex/HeaderSearch.h" // TODO: Sema shouldn't depend on Lex
 #include "clang/Lex/Lexer.h" // TODO: Extract static functions to fix layering.
@@ -17121,6 +17122,13 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
           }
           if (RegisterVariables)
             continue;
+          // This x64 builtin takes only verified immediates. Its machine
+          // instruction has no operands to set up and no return path.
+          if (Context.getTargetInfo().getTriple().getArch() ==
+              llvm::Triple::x86_64)
+            if (const auto *Call = dyn_cast<CallExpr>(S))
+              if (Call->getBuiltinCallee() == X86::BI__builtin_ia32_ud0)
+                continue;
           if (!isa<AsmStmt>(S) && !isa<NullStmt>(S)) {
             Diag(S->getBeginLoc(), diag::err_non_asm_stmt_in_naked_function);
             Diag(FD->getAttr<NakedAttr>()->getLocation(), diag::note_attribute);
