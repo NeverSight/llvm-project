@@ -51,6 +51,11 @@ let TargetPrefix = "x86" in {
 
 // Interrupt traps
 let TargetPrefix = "x86" in {  // All intrinsics start with "llvm.x86.".
+  // Preserve UD0's original fetch bytes, including any available ModR/M tail.
+  def int_x86_ud0 : ClangBuiltin<"__builtin_ia32_ud0">,
+      Intrinsic<[], [llvm_i32_ty, llvm_i64_ty, llvm_i64_ty],
+                [IntrNoReturn, IntrConvergent, IntrNoDuplicate,
+                 ImmArg<ArgIndex<0>>, ImmArg<ArgIndex<1>>, ImmArg<ArgIndex<2>>]>;
   def int_x86_int : Intrinsic<[], [llvm_i8_ty], [ImmArg<ArgIndex<0>>]>;
 }
 

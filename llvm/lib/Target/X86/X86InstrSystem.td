@@ -55,6 +55,12 @@ let Uses = [EFLAGS] in
 
 def INT3 : I<0xcc, RawFrm, (outs), (ins), "int3", [(int_x86_int (i8 3))]>;
 
+let hasSideEffects = 1, isTrap = 1, isBarrier = 1, isTerminator = 1,
+    mayLoad = 0, mayStore = 0 in
+  def UD0_ENCODING : PseudoI<(outs), (ins i32imm:$size, i64imm:$low,
+                                          i64imm:$high), []>,
+                     Requires<[In64BitMode]>;
+
 def UBSAN_UD1 : PseudoI<(outs), (ins i32imm:$kind), [(ubsantrap (i32 timm:$kind))]>;
 // The long form of "int $3" turns into int3 as a size optimization.
 // FIXME: This doesn't work because InstAlias can't match immediate constants.
