@@ -365,14 +365,16 @@ TEST_F(ProgramEnvTest, TestExecuteAndWaitTimeout) {
       Executable, "--gtest_filter=ProgramEnvTest.TestExecuteAndWaitTimeout"};
 
   // Add LLVM_PROGRAM_TEST_TIMEOUT to the environment of the child.
- addEnvVar("LLVM_PROGRAM_TEST_TIMEOUT=1");
+  addEnvVar("LLVM_PROGRAM_TEST_TIMEOUT=1");
 
   std::string Error;
   bool ExecutionFailed;
   int RetCode =
       ExecuteAndWait(Executable, argv, getEnviron(), {}, /*SecondsToWait=*/1,
                      /*MemoryLimit*/ 0, &Error, &ExecutionFailed);
+  EXPECT_FALSE(ExecutionFailed);
   ASSERT_EQ(-2, RetCode);
+  EXPECT_TRUE(StringRef(Error).contains("timed out")) << Error;
 }
 
 TEST_F(ProgramEnvTest, TestExecuteNoWaitTimeoutPolling) {
