@@ -49,12 +49,13 @@ protected:
 
 public:
   MipsABIFlagsSection() = default;
+  void mergeISARequirements(const MipsABIFlagsSection &Other);
 
   uint16_t getVersionValue() { return (uint16_t)Version; }
   uint8_t getISALevelValue() { return (uint8_t)ISALevel; }
   uint8_t getISARevisionValue() { return (uint8_t)ISARevision; }
   uint8_t getGPRSizeValue() { return (uint8_t)GPRSize; }
-  uint8_t getCPR1SizeValue();
+  uint8_t getCPR1SizeValue() const;
   uint8_t getCPR2SizeValue() { return (uint8_t)CPR2Size; }
   uint8_t getFpABIValue();
   uint32_t getISAExtensionValue() { return (uint32_t)ISAExtension; }

@@ -77,7 +77,13 @@ MipsTargetStreamer &MipsAsmPrinter::getTargetStreamer() const {
 }
 
 bool MipsAsmPrinter::runOnMachineFunction(MachineFunction &MF) {
-  Subtarget = &MF.getSubtarget<MipsSubtarget>();
+  const auto *Current = &MF.getSubtarget<MipsSubtarget>();
+  if (Current != Subtarget && TM.getTargetTriple().isOSBinFormatELF()) {
+    MipsABIFlagsSection Requirements;
+    Requirements.setAllFromPredicates(*Current);
+    getTargetStreamer().recordFunctionISA(*Current, Requirements, MF.getName());
+  }
+  Subtarget = Current;
 
   MipsFI = MF.getInfo<MipsFunctionInfo>();
   if (Subtarget->inMips16Mode()) {

@@ -185,6 +185,9 @@ public:
     ABIFlagsSection.setAllFromPredicates(P);
   }
 
+  void recordFunctionISA(const MCSubtargetInfo &Info,
+                         const MipsABIFlagsSection &Flags, StringRef Name);
+
   MipsABIFlagsSection &getABIFlagsSection() { return ABIFlagsSection; }
   const MipsABIInfo &getABI() const {
     assert(ABI && "ABI hasn't been set!");
@@ -194,6 +197,8 @@ public:
 protected:
   std::optional<MipsABIInfo> ABI;
   MipsABIFlagsSection ABIFlagsSection;
+  std::optional<uint32_t> FunctionArch;
+  MipsABIFlagsSection FunctionRequirements;
 
   bool GPRInfoSet;
   unsigned GPRBitMask;

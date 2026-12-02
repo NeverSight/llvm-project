@@ -18,6 +18,7 @@
 #include "MipsInstPrinter.h"
 #include "MipsMCTargetDesc.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/BinaryFormat/MipsELFFlags.h"
 #include "llvm/MC/MCAsmInfo.h"
 #include "llvm/MC/MCAssembler.h"
 #include "llvm/MC/MCContext.h"
@@ -855,6 +856,58 @@ void MipsTargetAsmStreamer::emitDirectiveModuleNoGINV() {
 }
 
 // This part is for ELF object output.
+static uint32_t getMipsArchFlags(const FeatureBitset &Features) {
+  uint32_t Flags = 0;
+  // Architecture
+  if (Features[Mips::FeatureMips64r6])
+    Flags |= ELF::EF_MIPS_ARCH_64R6;
+  else if (Features[Mips::FeatureMips64r2] ||
+           Features[Mips::FeatureMips64r3] ||
+           Features[Mips::FeatureMips64r5])
+    Flags |= ELF::EF_MIPS_ARCH_64R2;
+  else if (Features[Mips::FeatureMips64])
+    Flags |= ELF::EF_MIPS_ARCH_64;
+  else if (Features[Mips::FeatureMips5])
+    Flags |= ELF::EF_MIPS_ARCH_5;
+  else if (Features[Mips::FeatureMips4])
+    Flags |= ELF::EF_MIPS_ARCH_4;
+  else if (Features[Mips::FeatureMips3])
+    Flags |= ELF::EF_MIPS_ARCH_3;
+  else if (Features[Mips::FeatureMips32r6])
+    Flags |= ELF::EF_MIPS_ARCH_32R6;
+  else if (Features[Mips::FeatureMips32r2] ||
+           Features[Mips::FeatureMips32r3] ||
+           Features[Mips::FeatureMips32r5])
+    Flags |= ELF::EF_MIPS_ARCH_32R2;
+  else if (Features[Mips::FeatureMips32])
+    Flags |= ELF::EF_MIPS_ARCH_32;
+  else if (Features[Mips::FeatureMips2])
+    Flags |= ELF::EF_MIPS_ARCH_2;
+  else
+    Flags |= ELF::EF_MIPS_ARCH_1;
+
+  // Machine
+  if (Features[Mips::FeatureCnMips])
+    Flags |= ELF::EF_MIPS_MACH_OCTEON;
+  else if (Features[Mips::FeatureR5900])
+    Flags |= ELF::EF_MIPS_MACH_5900;
+  return Flags;
+}
+
+void MipsTargetStreamer::recordFunctionISA(const MCSubtargetInfo &Info,
+                                           const MipsABIFlagsSection &Flags,
+                                           StringRef Name) {
+  uint32_t Arch = getMipsArchFlags(Info.getFeatureBits());
+  if (!FunctionArch || ELF::mipsArchSupports(Arch, *FunctionArch)) {
+    FunctionArch = Arch;
+  } else if (!ELF::mipsArchSupports(*FunctionArch, Arch)) {
+    getStreamer().getContext().reportError(
+        SMLoc(), "incompatible MIPS ISA for function '" + Name + "'");
+    return;
+  }
+  FunctionRequirements.mergeISARequirements(Flags);
+}
+
 static uint8_t getMipsSymbolMode(const MCSubtargetInfo &STI) {
   if (STI.hasFeature(Mips::FeatureMips16))
     return ELF::STO_MIPS_MIPS16;
@@ -948,39 +1001,8 @@ void MipsTargetELFStreamer::finish() {
 
   const FeatureBitset &Features = ModuleFeatures;
 
-  // Architecture
-  if (Features[Mips::FeatureMips64r6])
-    EFlags |= ELF::EF_MIPS_ARCH_64R6;
-  else if (Features[Mips::FeatureMips64r2] ||
-           Features[Mips::FeatureMips64r3] ||
-           Features[Mips::FeatureMips64r5])
-    EFlags |= ELF::EF_MIPS_ARCH_64R2;
-  else if (Features[Mips::FeatureMips64])
-    EFlags |= ELF::EF_MIPS_ARCH_64;
-  else if (Features[Mips::FeatureMips5])
-    EFlags |= ELF::EF_MIPS_ARCH_5;
-  else if (Features[Mips::FeatureMips4])
-    EFlags |= ELF::EF_MIPS_ARCH_4;
-  else if (Features[Mips::FeatureMips3])
-    EFlags |= ELF::EF_MIPS_ARCH_3;
-  else if (Features[Mips::FeatureMips32r6])
-    EFlags |= ELF::EF_MIPS_ARCH_32R6;
-  else if (Features[Mips::FeatureMips32r2] ||
-           Features[Mips::FeatureMips32r3] ||
-           Features[Mips::FeatureMips32r5])
-    EFlags |= ELF::EF_MIPS_ARCH_32R2;
-  else if (Features[Mips::FeatureMips32])
-    EFlags |= ELF::EF_MIPS_ARCH_32;
-  else if (Features[Mips::FeatureMips2])
-    EFlags |= ELF::EF_MIPS_ARCH_2;
-  else
-    EFlags |= ELF::EF_MIPS_ARCH_1;
-
-  // Machine
-  if (Features[Mips::FeatureCnMips])
-    EFlags |= ELF::EF_MIPS_MACH_OCTEON;
-  else if (Features[Mips::FeatureR5900])
-    EFlags |= ELF::EF_MIPS_MACH_5900;
+  EFlags |= FunctionArch ? *FunctionArch : getMipsArchFlags(Features);
+  ABIFlagsSection.mergeISARequirements(FunctionRequirements);
 
   // ABI
   // N64 does not require any ABI bits.
@@ -989,7 +1011,8 @@ void MipsTargetELFStreamer::finish() {
   else if (getABI().IsN32())
     EFlags |= ELF::EF_MIPS_ABI2;
 
-  if (Features[Mips::FeatureGP64Bit]) {
+  if (Features[Mips::FeatureGP64Bit] ||
+      FunctionRequirements.GPRSize == Mips::AFL_REG_64) {
     if (getABI().IsO32())
       EFlags |= ELF::EF_MIPS_32BITMODE; /* Compatibility Mode */
   } else if (Features[Mips::FeatureMips64r2] || Features[Mips::FeatureMips64])

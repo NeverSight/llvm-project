@@ -11,8 +11,22 @@
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MipsABIFlags.h"
+#include <algorithm>
 
 using namespace llvm;
+
+void MipsABIFlagsSection::mergeISARequirements(const MipsABIFlagsSection &Other) {
+  ISALevel = std::max(ISALevel, Other.ISALevel);
+  ISARevision = std::max(ISARevision, Other.ISARevision);
+  ISAExtension = std::max(ISAExtension, Other.ISAExtension);
+  GPRSize = std::max(GPRSize, Other.GPRSize);
+  // FPXX advertises 32-bit CPR1 even when the subtarget supports 64-bit FPRs.
+  CPR1Size = static_cast<Mips::AFL_REG>(
+      std::max(getCPR1SizeValue(), Other.getCPR1SizeValue()));
+  CPR2Size = std::max(CPR2Size, Other.CPR2Size);
+  ASESet |= Other.ASESet;
+  OddSPReg |= Other.OddSPReg;
+}
 
 uint8_t MipsABIFlagsSection::getFpABIValue() {
   switch (FpABI) {
@@ -49,7 +63,7 @@ StringRef MipsABIFlagsSection::getFpABIString(FpABIKind Value) {
   }
 }
 
-uint8_t MipsABIFlagsSection::getCPR1SizeValue() {
+uint8_t MipsABIFlagsSection::getCPR1SizeValue() const {
   if (FpABI == FpABIKind::XX)
     return (uint8_t)Mips::AFL_REG_32;
   return (uint8_t)CPR1Size;

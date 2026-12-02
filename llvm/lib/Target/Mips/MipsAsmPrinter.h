@@ -116,7 +116,7 @@ private:
 public:
   static char ID;
 
-  const MipsSubtarget *Subtarget;
+  const MipsSubtarget *Subtarget = nullptr;
   const MipsFunctionInfo *MipsFI;
   MipsMCInstLower MCInstLowering;
 
