@@ -57,14 +57,14 @@ run("configure", config)
 run("standalone-parser", ["cmake", "--build", build, "--target",
                           "LLVMMipsAsmParser", "--parallel", "4"])
 run("build", ["cmake", "--build", build, "--target", "llc", "FileCheck",
-              "llvm-mc", "llvm-objdump", "llvm-config", "llvm-readobj", "not", "count",
+              "llvm-mc", "llvm-ar", "llvm-objdump", "llvm-config", "llvm-readobj", "not", "count",
               "llvm-readelf", "llvm-dwarfdump", "obj2yaml", "split-file", "opt", "llvm-as", "llvm-lto2",
               "clang", "lld", "yaml2obj", "MCTests", "TargetParserTests",
               "--parallel", "4"])
 suffix = ".exe" if windows else ""
 write("products.json", {name: hashlib.sha256(
     (build / "bin" / (name + suffix)).read_bytes()).hexdigest()
-    for name in ("llc", "FileCheck", "llvm-mc", "llvm-objdump", "clang")})
+    for name in ("llc", "FileCheck", "llvm-mc", "llvm-ar", "llvm-objdump", "clang")})
 # Module preparation changes the common pass pipeline. Enumerate the complete
 # MIPS suite through lit, including MIR tests, rather than filename prefixes.
 test_inputs = [root / "llvm/test/CodeGen/Mips", root / "llvm/test/MC/Mips",
