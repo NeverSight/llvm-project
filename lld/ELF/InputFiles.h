@@ -139,6 +139,7 @@ public:
   ELFKind ekind = ELFNoneKind;
   uint8_t osabi = 0;
   uint8_t abiVersion = 0;
+  bool mipsN32Abi = false;
 
   // True if this is a relocatable object file/bitcode file in an ar archive
   // or between --start-lib and --end-lib.

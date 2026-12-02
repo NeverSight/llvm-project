@@ -238,7 +238,6 @@ void collectMips16FpStubs(Ctx &);
 uint8_t getMipsFpAbiFlag(Ctx &, InputFile *file, uint8_t oldFlag,
                          uint8_t newFlag);
 uint64_t getMipsPageAddr(uint64_t addr);
-bool isMipsN32Abi(Ctx &, const InputFile &f);
 bool isMicroMips(Ctx &);
 bool isMipsR6(Ctx &);
 bool needsMipsR6ModeThunk(Ctx &, RelExpr, RelType, const Symbol &, int64_t);

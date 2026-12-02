@@ -363,27 +363,6 @@ uint8_t elf::getMipsFpAbiFlag(Ctx &ctx, InputFile *file, uint8_t oldFlag,
   return oldFlag;
 }
 
-template <class ELFT> static bool isN32Abi(const InputFile &f) {
-  if (auto *ef = dyn_cast<ELFFileBase>(&f))
-    return ef->template getObj<ELFT>().getHeader().e_flags & EF_MIPS_ABI2;
-  return false;
-}
-
-bool elf::isMipsN32Abi(Ctx &ctx, const InputFile &f) {
-  switch (ctx.arg.ekind) {
-  case ELF32LEKind:
-    return isN32Abi<ELF32LE>(f);
-  case ELF32BEKind:
-    return isN32Abi<ELF32BE>(f);
-  case ELF64LEKind:
-    return isN32Abi<ELF64LE>(f);
-  case ELF64BEKind:
-    return isN32Abi<ELF64BE>(f);
-  default:
-    llvm_unreachable("unknown ctx.arg.ekind");
-  }
-}
-
 bool elf::isMicroMips(Ctx &ctx) { return ctx.arg.eflags & EF_MIPS_MICROMIPS; }
 
 bool elf::isMipsR6(Ctx &ctx) {

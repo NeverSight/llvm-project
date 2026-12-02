@@ -270,7 +270,7 @@ static bool isCompatible(Ctx &ctx, InputFile *file) {
   if (file->ekind == ctx.arg.ekind && file->emachine == ctx.arg.emachine) {
     if (ctx.arg.emachine != EM_MIPS)
       return true;
-    if (isMipsN32Abi(ctx, *file) == ctx.arg.mipsN32Abi)
+    if (file->mipsN32Abi == ctx.arg.mipsN32Abi)
       return true;
   }
 
@@ -500,6 +500,8 @@ template <class ELFT> void ELFFileBase::init(InputFile::Kind k) {
   // Initialize trivial attributes.
   const ELFFile<ELFT> &obj = getObj<ELFT>();
   emachine = obj.getHeader().e_machine;
+  if (emachine == EM_MIPS)
+    mipsN32Abi = obj.getHeader().e_flags & EF_MIPS_ABI2;
   osabi = obj.getHeader().e_ident[llvm::ELF::EI_OSABI];
   abiVersion = obj.getHeader().e_ident[llvm::ELF::EI_ABIVERSION];
 
@@ -1734,10 +1736,10 @@ template <class ELFT> void SharedFile::parse() {
   }
 }
 
-static ELFKind getBitcodeELFKind(const Triple &t) {
+static ELFKind getBitcodeELFKind(const Triple &t, bool is64) {
   if (t.isLittleEndian())
-    return t.isArch64Bit() ? ELF64LEKind : ELF32LEKind;
-  return t.isArch64Bit() ? ELF64BEKind : ELF32BEKind;
+    return is64 ? ELF64LEKind : ELF32LEKind;
+  return is64 ? ELF64BEKind : ELF32BEKind;
 }
 
 static uint16_t getBitcodeMachineKind(Ctx &ctx, StringRef path,
@@ -1834,8 +1836,10 @@ BitcodeFile::BitcodeFile(Ctx &ctx, MemoryBufferRef mb, StringRef archiveName,
   obj->setArchivePathAndName(archiveName, mb.getBufferIdentifier());
 
   Triple t(obj->getTargetTriple());
-  ekind = getBitcodeELFKind(t);
   emachine = getBitcodeMachineKind(ctx, mb.getBufferIdentifier(), t);
+  // The n32 ABI uses MIPS64 registers with ELF32 objects.
+  mipsN32Abi = emachine == EM_MIPS && t.isABIN32();
+  ekind = getBitcodeELFKind(t, t.isArch64Bit() && !mipsN32Abi);
   osabi = getOsAbi(t);
 }
 
