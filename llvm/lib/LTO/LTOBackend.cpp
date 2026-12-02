@@ -22,6 +22,7 @@
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/CGData/CodeGenData.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/LLVMRemarkStreamer.h"
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/PassManager.h"
@@ -242,6 +243,10 @@ createTargetMachine(const Config &Conf, const Target *TheTarget, Module &M) {
   TargetOptions TargetOpts = Conf.Options;
   if (TargetOpts.MCOptions.ABIName.empty()) {
     TargetOpts.MCOptions.ABIName = M.getTargetABIFromMD();
+    if (TargetOpts.MCOptions.ABIName.empty() &&
+        TheTriple.hasUnspecifiedMIPS64ABI() &&
+        cantFail(isMipsN32DataLayout(TheTriple, M.getDataLayoutStr())))
+      TargetOpts.MCOptions.ABIName = "n32";
   }
 
   std::unique_ptr<TargetMachine> TM(TheTarget->createTargetMachine(

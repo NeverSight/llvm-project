@@ -50,6 +50,9 @@ class StructLayout;
 class Triple;
 class Value;
 
+/// Check the n32 ABI layout of IR whose MIPS64 triple leaves the ABI implicit.
+LLVM_ABI Expected<bool> isMipsN32DataLayout(const Triple &T, StringRef Layout);
+
 // FIXME: Currently the DataLayout string carries a "preferred alignment"
 // for types. As the DataLayout is module/global, this should likely be
 // sunk down to an FTTI element that is queried rather than a global

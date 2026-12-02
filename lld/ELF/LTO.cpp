@@ -58,6 +58,8 @@ static lto::Config createConfig(Ctx &ctx) {
 
   // LLD supports the new relocations and address-significance tables.
   c.Options = initTargetOptionsFromCodeGenFlags();
+  if (ctx.arg.mipsN32Abi && c.Options.MCOptions.ABIName.empty())
+    c.Options.MCOptions.ABIName = "n32";
   c.Options.EmitAddrsig = true;
   for (StringRef C : ctx.arg.mllvmOpts)
     c.MllvmArgs.emplace_back(C.str());

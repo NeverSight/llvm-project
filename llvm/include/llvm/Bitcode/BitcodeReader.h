@@ -158,6 +158,10 @@ struct ParserCallbacks {
     /// compile with ThinLTO, and whether it has a summary.
     LLVM_ABI Expected<BitcodeLTOInfo> getLTOInfo();
 
+    /// Read the data layout string from the module header without loading IR.
+    /// An omitted layout is returned as an empty string.
+    LLVM_ABI Expected<std::string> getDataLayoutStr() const;
+
     /// Parse the specified bitcode buffer, returning the module summary index.
     LLVM_ABI Expected<std::unique_ptr<ModuleSummaryIndex>> getSummary();
 

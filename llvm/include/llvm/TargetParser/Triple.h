@@ -1141,6 +1141,13 @@ public:
     return Env == Triple::GNUABIN32 || Env == Triple::MuslABIN32;
   }
 
+  /// A MIPS64 triple without an explicit n32 or n64 environment can
+  /// describe either ABI. The IR data layout distinguishes them.
+  bool hasUnspecifiedMIPS64ABI() const {
+    return isMIPS64() && !isABIN32() && getEnvironment() != GNUABI64 &&
+           getEnvironment() != MuslABI64;
+  }
+
   /// Tests whether the target is X32.
   bool isX32() const {
     EnvironmentType Env = getEnvironment();

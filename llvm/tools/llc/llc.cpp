@@ -667,6 +667,17 @@ static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &PluginList,
     }
 
     InitializeOptions(TheTriple);
+    if (Options.MCOptions.ABIName.empty() &&
+        TheTriple.hasUnspecifiedMIPS64ABI() &&
+        (TargetTriple.empty() || DataLayoutTargetTriple == TheTriple.str())) {
+      auto N32 = isMipsN32DataLayout(TheTriple, OldDLStr);
+      if (!N32) {
+        WithColor::error(errs(), argv[0]) << toString(N32.takeError()) << '\n';
+        exit(1);
+      }
+      if (*N32)
+        Options.MCOptions.ABIName = "n32";
+    }
     Target = std::unique_ptr<TargetMachine>(TheTarget->createTargetMachine(
         TheTriple, CPUStr, FeaturesStr, Options, RM, CM, OLvl));
     if (!Target) {

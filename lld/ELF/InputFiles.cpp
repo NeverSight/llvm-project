@@ -19,6 +19,7 @@
 #include "lld/Common/DWARF.h"
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/IR/DataLayout.h"
 #include "llvm/LTO/LTO.h"
 #include "llvm/Object/IRObjectFile.h"
 #include "llvm/Support/AArch64AttributeParser.h"
@@ -1839,6 +1840,11 @@ BitcodeFile::BitcodeFile(Ctx &ctx, MemoryBufferRef mb, StringRef archiveName,
   emachine = getBitcodeMachineKind(ctx, mb.getBufferIdentifier(), t);
   // The n32 ABI uses MIPS64 registers with ELF32 objects.
   mipsN32Abi = emachine == EM_MIPS && t.isABIN32();
+  if (t.hasUnspecifiedMIPS64ABI()) {
+    std::string layout = CHECK2(obj->getPrimaryBitcodeModule().getDataLayoutStr(),
+                                this);
+    mipsN32Abi = CHECK2(isMipsN32DataLayout(t, layout), this);
+  }
   ekind = getBitcodeELFKind(t, t.isArch64Bit() && !mipsN32Abi);
   osabi = getOsAbi(t);
 }

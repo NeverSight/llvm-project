@@ -346,15 +346,17 @@ static Expected<bool> hasObjCCategory(BitstreamCursor &Stream) {
   }
 }
 
-static Expected<std::string> readModuleTriple(BitstreamCursor &Stream) {
+static Expected<std::string> readModuleString(BitstreamCursor &Stream,
+                                              bitc::ModuleCodes Code) {
   if (Error Err = Stream.EnterSubBlock(bitc::MODULE_BLOCK_ID))
     return std::move(Err);
 
   SmallVector<uint64_t, 64> Record;
 
-  std::string Triple;
+  std::string Value;
 
-  // Read all the records for this module.
+  // A layout query only needs the module header. Triple queries validate
+  // the remaining top-level records as well.
   while (true) {
     Expected<BitstreamEntry> MaybeEntry = Stream.advanceSkippingSubblocks();
     if (!MaybeEntry)
@@ -366,7 +368,7 @@ static Expected<std::string> readModuleTriple(BitstreamCursor &Stream) {
     case BitstreamEntry::Error:
       return error("Malformed block");
     case BitstreamEntry::EndBlock:
-      return Triple;
+      return Value;
     case BitstreamEntry::Record:
       // The interesting case.
       break;
@@ -376,15 +378,15 @@ static Expected<std::string> readModuleTriple(BitstreamCursor &Stream) {
     Expected<unsigned> MaybeRecord = Stream.readRecord(Entry.ID, Record);
     if (!MaybeRecord)
       return MaybeRecord.takeError();
-    switch (MaybeRecord.get()) {
-    default: break;  // Default behavior, ignore unknown content.
-    case bitc::MODULE_CODE_TRIPLE: {  // TRIPLE: [strchr x N]
+    if (*MaybeRecord == Code) {
       std::string S;
       if (convertToString(Record, 0, S))
-        return error("Invalid triple record");
-      Triple = S;
-      break;
-    }
+        return error(Code == bitc::MODULE_CODE_TRIPLE
+                         ? "Invalid triple record"
+                         : "Invalid data layout record");
+      if (Code == bitc::MODULE_CODE_DATALAYOUT)
+        return S;
+      Value = std::move(S);
     }
     Record.clear();
   }
@@ -408,7 +410,7 @@ static Expected<std::string> readTriple(BitstreamCursor &Stream) {
 
     case BitstreamEntry::SubBlock:
       if (Entry.ID == bitc::MODULE_BLOCK_ID)
-        return readModuleTriple(Stream);
+        return readModuleString(Stream, bitc::MODULE_CODE_TRIPLE);
 
       // Ignore other sub-blocks.
       if (Error Err = Stream.SkipBlock())
@@ -8759,6 +8761,13 @@ getEnableSplitLTOUnitAndUnifiedFlag(BitstreamCursor &Stream, unsigned ID) {
     }
   }
   llvm_unreachable("Exit infinite loop");
+}
+
+Expected<std::string> BitcodeModule::getDataLayoutStr() const {
+  BitstreamCursor Stream(Buffer);
+  if (Error Err = Stream.JumpToBit(ModuleBit))
+    return std::move(Err);
+  return readModuleString(Stream, bitc::MODULE_CODE_DATALAYOUT);
 }
 
 // Check if the given bitcode buffer contains a global value summary block.

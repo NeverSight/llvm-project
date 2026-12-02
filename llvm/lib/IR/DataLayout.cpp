@@ -19,6 +19,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/IR/AutoUpgrade.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/GetElementPtrTypeIterator.h"
@@ -242,6 +243,20 @@ bool DataLayout::operator==(const DataLayout &Other) const {
          PointerSpecs == Other.PointerSpecs &&
          StructABIAlignment == Other.StructABIAlignment &&
          StructPrefAlignment == Other.StructPrefAlignment;
+}
+
+Expected<bool> llvm::isMipsN32DataLayout(const Triple &T, StringRef Layout) {
+  assert(T.isMIPS64());
+  if (Layout.empty() || Layout == T.computeDataLayout("n64"))
+    return false;
+  std::string N32 = T.computeDataLayout("n32");
+  if (Layout == N32)
+    return true;
+  // IR writers may spell the same layout with a different component order.
+  auto Parsed = DataLayout::parse(UpgradeDataLayoutString(Layout, T.str()));
+  if (!Parsed)
+    return Parsed.takeError();
+  return *Parsed == DataLayout(N32);
 }
 
 Expected<DataLayout> DataLayout::parse(StringRef LayoutString) {
