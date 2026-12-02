@@ -32,6 +32,7 @@
 #include "llvm/IR/LegacyPassManager.h"
 #include "llvm/IR/Mangler.h"
 #include "llvm/IR/Metadata.h"
+#include "llvm/IR/MipsModuleTargetOptions.h"
 #include "llvm/IR/RuntimeLibcalls.h"
 #include "llvm/LTO/LTOBackend.h"
 #include "llvm/Linker/IRMover.h"
@@ -970,6 +971,17 @@ LTO::addRegularLTO(InputFile &Input, ArrayRef<SymbolResolution> InputRes,
 
   if (Error Err = M.materializeMetadata())
     return std::move(Err);
+
+  // ELF merges input calling conventions even if later optimization removes
+  // an input's first function. These modules have already been selected by
+  // the linker, so unreferenced archive members do not enter the merge.
+  if (M.getTargetTriple().isMIPS() && M.getTargetTriple().isOSBinFormatELF() &&
+      !M.getModuleFlag(MipsModuleTargetOptions::Flag)) {
+    LLVMContext &Ctx = M.getContext();
+    MDNode *Options = MipsModuleTargetOptions::get(M).asMetadata(Ctx);
+    M.addModuleFlag(Module::AppendUnique, MipsModuleTargetOptions::Flag,
+                    MDTuple::get(Ctx, {Options}));
+  }
 
   if (LTOMode == LTOK_UnifiedRegular) {
     // cfi.functions metadata is intended to be used with ThinLTO and may

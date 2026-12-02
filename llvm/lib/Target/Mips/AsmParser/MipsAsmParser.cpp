@@ -557,7 +557,11 @@ public:
     AssemblerOptions.push_back(
         std::make_unique<MipsAssemblerOptions>(getSTI().getFeatureBits()));
 
-    getTargetStreamer().updateABIInfo(*this);
+    // A new assembly file needs initial flags. A parser opened for inline
+    // assembly shares the module streamer's established calling convention.
+    auto &TS = getTargetStreamer();
+    if (!TS.getABIFlagsSection().ISALevel)
+      TS.updateABIInfo(*this);
 
     if (!isABI_O32() && !useOddSPReg() != 0)
       report_fatal_error("-mno-odd-spreg requires the O32 ABI");

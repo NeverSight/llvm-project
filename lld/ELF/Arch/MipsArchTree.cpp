@@ -251,54 +251,15 @@ template <class ELFT> uint32_t elf::calcMipsEFlags(Ctx &ctx) {
   return flags | getPicFlags(ctx, v) | getArchFlags(ctx, v);
 }
 
-static int compareMipsFpAbi(uint8_t fpA, uint8_t fpB) {
-  if (fpA == fpB)
-    return 0;
-  if (fpB == Mips::Val_GNU_MIPS_ABI_FP_ANY)
-    return 1;
-  if (fpB == Mips::Val_GNU_MIPS_ABI_FP_64A &&
-      fpA == Mips::Val_GNU_MIPS_ABI_FP_64)
-    return 1;
-  if (fpB != Mips::Val_GNU_MIPS_ABI_FP_XX)
-    return -1;
-  if (fpA == Mips::Val_GNU_MIPS_ABI_FP_DOUBLE ||
-      fpA == Mips::Val_GNU_MIPS_ABI_FP_64 ||
-      fpA == Mips::Val_GNU_MIPS_ABI_FP_64A)
-    return 1;
-  return -1;
-}
-
-static StringRef getMipsFpAbiName(uint8_t fpAbi) {
-  switch (fpAbi) {
-  case Mips::Val_GNU_MIPS_ABI_FP_ANY:
-    return "any";
-  case Mips::Val_GNU_MIPS_ABI_FP_DOUBLE:
-    return "-mdouble-float";
-  case Mips::Val_GNU_MIPS_ABI_FP_SINGLE:
-    return "-msingle-float";
-  case Mips::Val_GNU_MIPS_ABI_FP_SOFT:
-    return "-msoft-float";
-  case Mips::Val_GNU_MIPS_ABI_FP_OLD_64:
-    return "-mgp32 -mfp64 (old)";
-  case Mips::Val_GNU_MIPS_ABI_FP_XX:
-    return "-mfpxx";
-  case Mips::Val_GNU_MIPS_ABI_FP_64:
-    return "-mgp32 -mfp64";
-  case Mips::Val_GNU_MIPS_ABI_FP_64A:
-    return "-mgp32 -mfp64 -mno-odd-spreg";
-  default:
-    return "unknown";
-  }
-}
-
 uint8_t elf::getMipsFpAbiFlag(Ctx &ctx, InputFile *file, uint8_t oldFlag,
                               uint8_t newFlag) {
-  if (compareMipsFpAbi(newFlag, oldFlag) >= 0)
+  if (ELF::mipsFpAbiSupports(newFlag, oldFlag))
     return newFlag;
-  if (compareMipsFpAbi(oldFlag, newFlag) < 0)
-    Err(ctx) << file << ": floating point ABI '" << getMipsFpAbiName(newFlag)
+  if (!ELF::mipsFpAbiSupports(oldFlag, newFlag))
+    Err(ctx) << file << ": floating point ABI '"
+             << ELF::getMipsFpAbiName(newFlag)
              << "' is incompatible with target floating point ABI '"
-             << getMipsFpAbiName(oldFlag) << "'";
+             << ELF::getMipsFpAbiName(oldFlag) << "'";
   return oldFlag;
 }
 

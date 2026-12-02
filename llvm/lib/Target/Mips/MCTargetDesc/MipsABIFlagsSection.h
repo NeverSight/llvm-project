@@ -20,7 +20,7 @@ class StringRef;
 
 struct MipsABIFlagsSection {
   // Internal representation of the fp_abi related values used in .module.
-  enum class FpABIKind { ANY, XX, S32, S64, SOFT, SINGLE };
+  enum class FpABIKind { ANY, XX, S32, S64, SOFT, SINGLE, S64A };
 
   // Version of flags structure.
   uint16_t Version = 0;
@@ -57,7 +57,8 @@ public:
   uint8_t getGPRSizeValue() { return (uint8_t)GPRSize; }
   uint8_t getCPR1SizeValue() const;
   uint8_t getCPR2SizeValue() { return (uint8_t)CPR2Size; }
-  uint8_t getFpABIValue();
+  uint8_t getFpABIValue() const;
+  bool mergeFpABI(const MipsABIFlagsSection &Other);
   uint32_t getISAExtensionValue() { return (uint32_t)ISAExtension; }
   uint32_t getASESetValue() { return (uint32_t)ASESet; }
   void addASE(Mips::AFL_ASE ASE) { ASESet |= ASE; }

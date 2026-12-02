@@ -8,6 +8,7 @@
 
 #include "MCTargetDesc/MipsABIFlagsSection.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/BinaryFormat/MipsELFFlags.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MipsABIFlags.h"
@@ -28,7 +29,26 @@ void MipsABIFlagsSection::mergeISARequirements(const MipsABIFlagsSection &Other)
   OddSPReg |= Other.OddSPReg;
 }
 
-uint8_t MipsABIFlagsSection::getFpABIValue() {
+bool MipsABIFlagsSection::mergeFpABI(const MipsABIFlagsSection &Other) {
+  uint8_t Current = getFpABIValue();
+  uint8_t Incoming = Other.getFpABIValue();
+  Mips::AFL_REG Width = static_cast<Mips::AFL_REG>(
+      std::max(getCPR1SizeValue(), Other.getCPR1SizeValue()));
+  if (ELF::mipsFpAbiSupports(Incoming, Current)) {
+    FpABI = Other.FpABI;
+    Current = Incoming;
+  } else if (!ELF::mipsFpAbiSupports(Current, Incoming)) {
+    return false;
+  }
+  // FPXX may contribute ODDSPREG while the merged ABI remains FP64A.
+  if (Current == Mips::Val_GNU_MIPS_ABI_FP_64A)
+    FpABI = FpABIKind::S64A;
+  CPR1Size = Width;
+  OddSPReg |= Other.OddSPReg;
+  return true;
+}
+
+uint8_t MipsABIFlagsSection::getFpABIValue() const {
   switch (FpABI) {
   case FpABIKind::ANY:
     return Mips::Val_GNU_MIPS_ABI_FP_ANY;
@@ -36,6 +56,8 @@ uint8_t MipsABIFlagsSection::getFpABIValue() {
     return Mips::Val_GNU_MIPS_ABI_FP_SOFT;
   case FpABIKind::XX:
     return Mips::Val_GNU_MIPS_ABI_FP_XX;
+  case FpABIKind::S64A:
+    return Mips::Val_GNU_MIPS_ABI_FP_64A;
   case FpABIKind::S32:
     return Mips::Val_GNU_MIPS_ABI_FP_DOUBLE;
   case FpABIKind::S64:
@@ -57,6 +79,7 @@ StringRef MipsABIFlagsSection::getFpABIString(FpABIKind Value) {
   case FpABIKind::S32:
     return "32";
   case FpABIKind::S64:
+  case FpABIKind::S64A:
     return "64";
   default:
     llvm_unreachable("unsupported fp abi value");

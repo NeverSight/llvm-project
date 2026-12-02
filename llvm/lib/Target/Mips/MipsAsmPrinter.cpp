@@ -28,6 +28,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/BinaryFormat/MipsELFFlags.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -43,6 +44,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/InlineAsm.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/MipsModuleTargetOptions.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCExpr.h"
@@ -722,35 +724,51 @@ printRegisterList(const MachineInstr *MI, int opNum, raw_ostream &O) {
   }
 }
 
+static MipsSubtarget moduleSubtarget(const MipsTargetMachine &TM,
+                                     const MipsModuleTargetOptions &Options) {
+  StringRef CPU = TM.getTargetCPU();
+  StringRef Features = TM.getTargetFeatureString();
+  if (Features.empty()) {
+    Features = Options.Features;
+    if (!Options.CPU.empty())
+      CPU = Options.CPU;
+  }
+  std::string FS = Features.str();
+  if (Options.SoftFloat)
+    FS += FS.empty() ? "+soft-float" : ",+soft-float";
+  const Triple &TT = TM.getTargetTriple();
+  return MipsSubtarget(TT, MIPS_MC::selectMipsCPU(TT, CPU), FS,
+                       TM.isLittleEndian(), TM, std::nullopt);
+}
+
 void MipsAsmPrinter::emitStartOfAsmFile(Module &M) {
   const Triple &TT = TM.getTargetTriple();
 
   if (TT.isOSBinFormatELF()) {
     MipsTargetStreamer &TS = getTargetStreamer();
 
-    // When using the first function's features, keep its CPU as well. A
-    // function can require a newer ISA than the translation-unit default.
-    StringRef FS = TM.getTargetFeatureString();
-    StringRef CPU = TM.getTargetCPU();
-    Module::iterator F = M.begin();
-    if (FS.empty() && M.size() && F->hasFnAttribute("target-features")) {
-      FS = F->getFnAttribute("target-features").getValueAsString();
-      if (F->hasFnAttribute("target-cpu"))
-        CPU = F->getFnAttribute("target-cpu").getValueAsString();
+    const auto &MTM = static_cast<const MipsTargetMachine &>(TM);
+    MipsModuleTargetOptions Options = MipsModuleTargetOptions::get(M);
+    SmallVector<MipsModuleTargetOptions, 4> Inputs;
+    if (Metadata *Flag = M.getModuleFlag(MipsModuleTargetOptions::Flag)) {
+      auto *List = dyn_cast<MDNode>(Flag);
+      if (!List || !List->getNumOperands()) {
+        OutContext.reportError(SMLoc(), "invalid MIPS input target options");
+      } else {
+        for (const MDOperand &Entry : List->operands()) {
+          auto Input = MipsModuleTargetOptions::fromMetadata(Entry.get());
+          if (!Input) {
+            OutContext.reportError(SMLoc(),
+                                   "invalid MIPS input target options");
+            break;
+          }
+          Inputs.push_back(*Input);
+        }
+        if (!Inputs.empty())
+          Options = Inputs.front();
+      }
     }
-
-    std::string strFS = FS.str();
-    if (M.size() && F->getFnAttribute("use-soft-float").getValueAsBool())
-      strFS += strFS.empty() ? "+soft-float" : ",+soft-float";
-
-    // Compute MIPS architecture attributes based on the default subtarget
-    // that we'd have constructed.
-    // FIXME: For ifunc related functions we could iterate over and look
-    // for a feature string that doesn't match the default one.
-    CPU = MIPS_MC::selectMipsCPU(TT, CPU);
-    const MipsTargetMachine &MTM = static_cast<const MipsTargetMachine &>(TM);
-    const MipsSubtarget STI(TT, CPU, StringRef(strFS), MTM.isLittleEndian(),
-                            MTM, std::nullopt);
+    const MipsSubtarget STI = moduleSubtarget(MTM, Options);
 
     // Use the same module subtarget for the ELF header and ABI flags. During
     // LTO the target machine can have a less specific CPU than the IR.
@@ -782,18 +800,50 @@ void MipsAsmPrinter::emitStartOfAsmFile(Module &M) {
     // TODO: handle O64 ABI
 
     TS.updateABIInfo(STI);
+    MipsABIFlagsSection &Flags = TS.getABIFlagsSection();
+    if (Inputs.size() > 1) {
+      MipsABIFlagsSection Merged = Flags;
+      bool DifferentFpABI = false;
+      for (const MipsModuleTargetOptions &Input :
+           ArrayRef(Inputs).drop_front()) {
+        const MipsSubtarget Other = moduleSubtarget(MTM, Input);
+        if (Other.isNaN2008() != STI.isNaN2008())
+          OutContext.reportError(
+              SMLoc(), "incompatible MIPS NaN encoding in LTO inputs");
+        MipsABIFlagsSection Incoming;
+        Incoming.setAllFromPredicates(Other);
+        DifferentFpABI |=
+            Incoming.getFpABIValue() != Flags.getFpABIValue() ||
+            Incoming.getCPR1SizeValue() != Flags.getCPR1SizeValue() ||
+            Incoming.OddSPReg != Flags.OddSPReg;
+        if (!Merged.mergeFpABI(Incoming))
+          OutContext.reportError(
+              SMLoc(),
+              "floating point ABI '" +
+                  ELF::getMipsFpAbiName(Incoming.getFpABIValue()) +
+                  "' is incompatible with target floating point ABI '" +
+                  ELF::getMipsFpAbiName(Merged.getFpABIValue()) + "'");
+      }
+      if (DifferentFpABI) {
+        LinkedFpABI = Merged;
+        Flags = Merged;
+      }
+    }
 
     // We should always emit a '.module fp=...' but binutils 2.24 does not
     // accept it. We therefore emit it when it contradicts the ABI defaults
     // (-mfpxx or -mfp64) and omit it otherwise.
-    if ((ABI.IsO32() && (STI.isABI_FPXX() || STI.isFP64bit())) ||
-        STI.useSoftFloat())
+    using FpKind = MipsABIFlagsSection::FpABIKind;
+    if ((ABI.IsO32() &&
+         (Flags.getFpABI() == FpKind::XX || Flags.getFpABI() == FpKind::S64 ||
+          Flags.getFpABI() == FpKind::S64A)) ||
+        Flags.getFpABI() == FpKind::SOFT)
       TS.emitDirectiveModuleFP();
 
     // We should always emit a '.module [no]oddspreg' but binutils 2.24 does not
     // accept it. We therefore emit it when it contradicts the default or an
     // option has changed the default (i.e. FPXX) and omit it otherwise.
-    if (ABI.IsO32() && (!STI.useOddSPReg() || STI.isABI_FPXX()))
+    if (ABI.IsO32() && (!Flags.OddSPReg || Flags.getFpABI() == FpKind::XX))
       TS.emitDirectiveModuleOddSPReg();
 
     // Switch to the .text section.
@@ -1106,6 +1156,17 @@ void MipsAsmPrinter::emitEndOfAsmFile(Module &M) {
   //
   for (const auto &[Symbol, Stub] : StubsNeeded)
     EmitFPCallStub(Symbol, Stub);
+  // Inline assembly and per-function encoding switches update the streamer's
+  // current ABI. The ELF file still carries the merged input calling
+  // convention.
+  if (LinkedFpABI) {
+    auto &Flags = getTargetStreamer().getABIFlagsSection();
+    if (!Flags.mergeFpABI(*LinkedFpABI))
+      OutContext.reportError(
+          SMLoc(),
+          "assembly floating point ABI is incompatible with LTO inputs");
+    LinkedFpABI.reset();
+  }
   // return to the text section
   OutStreamer->switchSection(OutContext.getObjectFileInfo()->getTextSection());
 }

@@ -7,8 +7,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/BinaryFormat/ELF.h"
-#include "llvm/BinaryFormat/MipsELFFlags.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/BinaryFormat/MipsELFFlags.h"
+#include "llvm/Support/MipsABIFlags.h"
 
 using namespace llvm;
 using namespace ELF;
@@ -779,4 +780,39 @@ bool mipsArchSupports(uint32_t Available, uint32_t Required) {
   }
   return false;
 }
+bool mipsFpAbiSupports(uint8_t Available, uint8_t Required) {
+  if (Available == Required || Required == Mips::Val_GNU_MIPS_ABI_FP_ANY)
+    return true;
+  if (Required == Mips::Val_GNU_MIPS_ABI_FP_64A)
+    return Available == Mips::Val_GNU_MIPS_ABI_FP_64;
+  if (Required != Mips::Val_GNU_MIPS_ABI_FP_XX)
+    return false;
+  return Available == Mips::Val_GNU_MIPS_ABI_FP_DOUBLE ||
+         Available == Mips::Val_GNU_MIPS_ABI_FP_64 ||
+         Available == Mips::Val_GNU_MIPS_ABI_FP_64A;
+}
+
+StringRef getMipsFpAbiName(uint8_t FpAbi) {
+  switch (FpAbi) {
+  case Mips::Val_GNU_MIPS_ABI_FP_ANY:
+    return "any";
+  case Mips::Val_GNU_MIPS_ABI_FP_DOUBLE:
+    return "-mdouble-float";
+  case Mips::Val_GNU_MIPS_ABI_FP_SINGLE:
+    return "-msingle-float";
+  case Mips::Val_GNU_MIPS_ABI_FP_SOFT:
+    return "-msoft-float";
+  case Mips::Val_GNU_MIPS_ABI_FP_OLD_64:
+    return "-mgp32 -mfp64 (old)";
+  case Mips::Val_GNU_MIPS_ABI_FP_XX:
+    return "-mfpxx";
+  case Mips::Val_GNU_MIPS_ABI_FP_64:
+    return "-mgp32 -mfp64";
+  case Mips::Val_GNU_MIPS_ABI_FP_64A:
+    return "-mgp32 -mfp64 -mno-odd-spreg";
+  default:
+    return "unknown";
+  }
+}
+
 } // namespace llvm::ELF

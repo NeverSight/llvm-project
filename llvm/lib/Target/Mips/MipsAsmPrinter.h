@@ -13,6 +13,7 @@
 #ifndef LLVM_LIB_TARGET_MIPS_MIPSASMPRINTER_H
 #define LLVM_LIB_TARGET_MIPS_MIPSASMPRINTER_H
 
+#include "MCTargetDesc/MipsABIFlagsSection.h"
 #include "Mips16HardFloatInfo.h"
 #include "MipsMCInstLower.h"
 #include "MipsSubtarget.h"
@@ -41,6 +42,7 @@ class TargetMachine;
 
 class LLVM_LIBRARY_VISIBILITY MipsAsmPrinter : public AsmPrinter {
   MipsTargetStreamer &getTargetStreamer() const;
+  std::optional<MipsABIFlagsSection> LinkedFpABI;
 
   void EmitInstrWithMacroNoAT(const MachineInstr *MI);
 
