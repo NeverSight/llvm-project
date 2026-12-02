@@ -722,11 +722,6 @@ void MipsAsmPrinter::emitStartOfAsmFile(Module &M) {
   if (TT.isOSBinFormatELF()) {
     MipsTargetStreamer &TS = getTargetStreamer();
 
-    // MipsTargetStreamer has an initialization order problem when emitting an
-    // object file directly (see MipsTargetELFStreamer for full details). Work
-    // around it by re-initializing the PIC state here.
-    TS.setPic(OutContext.getObjectFileInfo()->isPositionIndependent());
-
     // When using the first function's features, keep its CPU as well. A
     // function can require a newer ISA than the translation-unit default.
     StringRef FS = TM.getTargetFeatureString();
@@ -750,6 +745,11 @@ void MipsAsmPrinter::emitStartOfAsmFile(Module &M) {
     const MipsTargetMachine &MTM = static_cast<const MipsTargetMachine &>(TM);
     const MipsSubtarget STI(TT, CPU, StringRef(strFS), MTM.isLittleEndian(),
                             MTM, std::nullopt);
+
+    // Use the same module subtarget for the ELF header and ABI flags. During
+    // LTO the target machine can have a less specific CPU than the IR.
+    TS.setModuleOptions(STI,
+                        OutContext.getObjectFileInfo()->isPositionIndependent());
 
     bool IsABICalls = STI.isABICalls();
     const MipsABIInfo &ABI = MTM.getABI();

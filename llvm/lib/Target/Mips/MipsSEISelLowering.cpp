@@ -102,8 +102,11 @@ MipsSETargetLowering::MipsSETargetLowering(const MipsTargetMachine &TM,
   // Set up the register classes
   addRegisterClass(MVT::i32, &Mips::GPR32RegClass);
 
-  if (Subtarget.isGP64bit())
+  if (Subtarget.isGP64bit()) {
     addRegisterClass(MVT::i64, &Mips::GPR64RegClass);
+    // O32 passes an i64 in two i32 slots even when i64 is a legal GPR type.
+    setOperationAction(ISD::BUILD_PAIR, MVT::i64, Expand);
+  }
 
   if (Subtarget.hasDSP() || Subtarget.hasMSA()) {
     // Expand all truncating stores and extending loads.

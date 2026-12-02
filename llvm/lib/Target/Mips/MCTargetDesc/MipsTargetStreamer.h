@@ -15,6 +15,7 @@
 #include "llvm/MC/MCELFStreamer.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCStreamer.h"
+#include "llvm/TargetParser/SubtargetFeature.h"
 
 namespace llvm {
 
@@ -31,7 +32,7 @@ public:
   virtual void emitTPRel32Value(const MCExpr *);
   virtual void emitTPRel64Value(const MCExpr *);
 
-  virtual void setPic(bool Value) {}
+  virtual void setModuleOptions(const MCSubtargetInfo &STI, bool IsPic) {}
 
   virtual void emitDirectiveSetMicroMips();
   virtual void emitDirectiveSetNoMicroMips();
@@ -330,6 +331,7 @@ class MipsTargetELFStreamer : public MipsTargetStreamer {
   uint8_t SymbolMode;
   unsigned EFlags = 0;
   const MCSubtargetInfo &STI;
+  FeatureBitset ModuleFeatures;
   bool Pic;
 
 public:
@@ -337,7 +339,7 @@ public:
   MCELFStreamer &getStreamer();
   MipsTargetELFStreamer(MCStreamer &S, const MCSubtargetInfo &STI);
 
-  void setPic(bool Value) override { Pic = Value; }
+  void setModuleOptions(const MCSubtargetInfo &STI, bool IsPic) override;
 
   void emitLabel(MCSymbol *Symbol) override;
   void emitAssignment(MCSymbol *Symbol, const MCExpr *Value) override;

@@ -865,30 +865,18 @@ static uint8_t getMipsSymbolMode(const MCSubtargetInfo &STI) {
 
 MipsTargetELFStreamer::MipsTargetELFStreamer(MCStreamer &S,
                                              const MCSubtargetInfo &STI)
-    : MipsTargetStreamer(S), SymbolMode(getMipsSymbolMode(STI)), STI(STI) {
+    : MipsTargetStreamer(S), SymbolMode(getMipsSymbolMode(STI)), STI(STI),
+      ModuleFeatures(STI.getFeatureBits()) {
   MCAssembler &MCA = getStreamer().getAssembler();
   // It's possible that MCObjectFileInfo isn't fully initialized at this point
   // due to an initialization order problem where CodeGenTargetMachineImpl
   // creates the target streamer before TargetLoweringObjectFile calls
-  // InitializeMCObjectFileInfo. There doesn't seem to be a single place that
-  // covers all cases so this statement covers most cases and direct object
-  // emission must call setPic() once MCObjectFileInfo has been initialized. The
-  // cases we don't handle here are covered by MipsAsmPrinter.
+  // InitializeMCObjectFileInfo. MipsAsmPrinter supplies the module options
+  // again once the object file and code-generation subtarget are available.
   Pic = MCA.getContext().getObjectFileInfo()->isPositionIndependent();
 
   const FeatureBitset &Features = STI.getFeatureBits();
 
-  // Set the header flags that we can in the constructor.
-  // FIXME: This is a fairly terrible hack. We set the rest
-  // of these in the destructor. The problem here is two-fold:
-  //
-  // a: Some of the eflags can be set/reset by directives.
-  // b: There aren't any usage paths that initialize the ABI
-  //    pointer until after we initialize either an assembler
-  //    or the target machine.
-  // We can fix this by making the target streamer construct
-  // the ABI, but this is fraught with wide ranging dependency
-  // issues as well.
   // FIXME: Fix a dependency issue by instantiating the ABI object to some
   // default based off the triple. The triple doesn't describe the target
   // fully, but any external user of the API that uses the MCTargetStreamer
@@ -900,46 +888,17 @@ MipsTargetELFStreamer::MipsTargetELFStreamer(MCStreamer &S,
           ? MipsABIInfo::O32()
           : MipsABIInfo::N64());
 
-  // Architecture
-  if (Features[Mips::FeatureMips64r6])
-    EFlags |= ELF::EF_MIPS_ARCH_64R6;
-  else if (Features[Mips::FeatureMips64r2] ||
-           Features[Mips::FeatureMips64r3] ||
-           Features[Mips::FeatureMips64r5])
-    EFlags |= ELF::EF_MIPS_ARCH_64R2;
-  else if (Features[Mips::FeatureMips64])
-    EFlags |= ELF::EF_MIPS_ARCH_64;
-  else if (Features[Mips::FeatureMips5])
-    EFlags |= ELF::EF_MIPS_ARCH_5;
-  else if (Features[Mips::FeatureMips4])
-    EFlags |= ELF::EF_MIPS_ARCH_4;
-  else if (Features[Mips::FeatureMips3])
-    EFlags |= ELF::EF_MIPS_ARCH_3;
-  else if (Features[Mips::FeatureMips32r6])
-    EFlags |= ELF::EF_MIPS_ARCH_32R6;
-  else if (Features[Mips::FeatureMips32r2] ||
-           Features[Mips::FeatureMips32r3] ||
-           Features[Mips::FeatureMips32r5])
-    EFlags |= ELF::EF_MIPS_ARCH_32R2;
-  else if (Features[Mips::FeatureMips32])
-    EFlags |= ELF::EF_MIPS_ARCH_32;
-  else if (Features[Mips::FeatureMips2])
-    EFlags |= ELF::EF_MIPS_ARCH_2;
-  else
-    EFlags |= ELF::EF_MIPS_ARCH_1;
-
-  // Machine
-  if (Features[Mips::FeatureCnMips])
-    EFlags |= ELF::EF_MIPS_MACH_OCTEON;
-  else if (Features[Mips::FeatureR5900])
-    EFlags |= ELF::EF_MIPS_MACH_5900;
-
-  // Other options.
+  // Directives can change these flags before finish().
   if (Features[Mips::FeatureNaN2008])
     EFlags |= ELF::EF_MIPS_NAN2008;
   if (SymbolMode == ELF::STO_MIPS_MIPS16)
     EFlags |= ELF::EF_MIPS_ARCH_ASE_M16;
+}
 
+void MipsTargetELFStreamer::setModuleOptions(const MCSubtargetInfo &Info,
+                                             bool IsPic) {
+  ModuleFeatures = Info.getFeatureBits();
+  Pic = IsPic;
 }
 
 void MipsTargetELFStreamer::emitLabel(MCSymbol *S) {
@@ -987,10 +946,42 @@ void MipsTargetELFStreamer::finish() {
     }
   }
 
-  const FeatureBitset &Features = STI.getFeatureBits();
+  const FeatureBitset &Features = ModuleFeatures;
 
-  // Update e_header flags. See the FIXME and comment above in
-  // the constructor for a full rundown on this.
+  // Architecture
+  if (Features[Mips::FeatureMips64r6])
+    EFlags |= ELF::EF_MIPS_ARCH_64R6;
+  else if (Features[Mips::FeatureMips64r2] ||
+           Features[Mips::FeatureMips64r3] ||
+           Features[Mips::FeatureMips64r5])
+    EFlags |= ELF::EF_MIPS_ARCH_64R2;
+  else if (Features[Mips::FeatureMips64])
+    EFlags |= ELF::EF_MIPS_ARCH_64;
+  else if (Features[Mips::FeatureMips5])
+    EFlags |= ELF::EF_MIPS_ARCH_5;
+  else if (Features[Mips::FeatureMips4])
+    EFlags |= ELF::EF_MIPS_ARCH_4;
+  else if (Features[Mips::FeatureMips3])
+    EFlags |= ELF::EF_MIPS_ARCH_3;
+  else if (Features[Mips::FeatureMips32r6])
+    EFlags |= ELF::EF_MIPS_ARCH_32R6;
+  else if (Features[Mips::FeatureMips32r2] ||
+           Features[Mips::FeatureMips32r3] ||
+           Features[Mips::FeatureMips32r5])
+    EFlags |= ELF::EF_MIPS_ARCH_32R2;
+  else if (Features[Mips::FeatureMips32])
+    EFlags |= ELF::EF_MIPS_ARCH_32;
+  else if (Features[Mips::FeatureMips2])
+    EFlags |= ELF::EF_MIPS_ARCH_2;
+  else
+    EFlags |= ELF::EF_MIPS_ARCH_1;
+
+  // Machine
+  if (Features[Mips::FeatureCnMips])
+    EFlags |= ELF::EF_MIPS_MACH_OCTEON;
+  else if (Features[Mips::FeatureR5900])
+    EFlags |= ELF::EF_MIPS_MACH_5900;
+
   // ABI
   // N64 does not require any ABI bits.
   if (getABI().IsO32())
