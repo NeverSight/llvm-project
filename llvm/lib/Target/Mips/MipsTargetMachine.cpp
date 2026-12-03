@@ -14,6 +14,7 @@
 #include "MCTargetDesc/MipsABIInfo.h"
 #include "MCTargetDesc/MipsMCTargetDesc.h"
 #include "Mips.h"
+#include "Mips16HardFloatInfo.h"
 #include "Mips16ISelDAGToDAG.h"
 #include "MipsMachineFunction.h"
 #include "MipsSEISelDAGToDAG.h"
@@ -193,6 +194,24 @@ bool MipsTargetMachine::isMips16HardFloat(const Function &F) const {
   return getSubtargetImpl(F)->inMips16HardFloat();
 }
 
+bool MipsTargetMachine::canUseFastCCForInternalCall(const Function &F) const {
+  if (!getABI().IsO32() || !Mips16HardFloatInfo::needsFPHelperFromSig(F))
+    return true;
+  const MipsSubtarget &ST = *getSubtargetImpl(F);
+  // Os16 chooses function encodings later in the code-generation pipeline.
+  if (ST.os16())
+    return false;
+  // The linker's classic/MIPS16 adapters implement the o32 C convention.
+  // Keep fastcc available on homogeneous call edges.
+  for (const User *U : F.users()) {
+    const auto *CB = dyn_cast<CallBase>(U);
+    if (CB && CB->getCalledOperand() == &F &&
+        isMips16HardFloat(*CB->getFunction()) != ST.inMips16HardFloat())
+      return false;
+  }
+  return true;
+}
+
 void MipsTargetMachine::resetSubtarget(MachineFunction *MF) {
   LLVM_DEBUG(dbgs() << "resetSubtarget\n");
 
@@ -280,14 +299,13 @@ void MipsPassConfig::addPreRegAlloc() {
 
 TargetTransformInfo
 MipsTargetMachine::getTargetTransformInfo(const Function &F) const {
-  if (Subtarget->allowMixed16_32()) {
-    LLVM_DEBUG(errs() << "No Target Transform Info Pass Added\n");
-    // FIXME: This is no longer necessary as the TTI returned is per-function.
-    return TargetTransformInfo(F.getDataLayout());
-  }
+  const MipsSubtarget *ST = getSubtargetImpl(F);
+  if (ST->allowMixed16_32())
+    return TargetTransformInfo(
+        std::make_unique<MipsMixedModeTTIImpl>(*this, F));
 
   LLVM_DEBUG(errs() << "Target Transform Info Pass Added\n");
-  return TargetTransformInfo(std::make_unique<MipsTTIImpl>(this, F));
+  return TargetTransformInfo(std::make_unique<MipsTTIImpl>(this, F, ST));
 }
 
 MachineFunctionInfo *MipsTargetMachine::createMachineFunctionInfo(

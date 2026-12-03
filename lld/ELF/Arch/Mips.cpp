@@ -25,6 +25,10 @@ template <class ELFT> class MIPS final : public TargetInfo {
   // In o32, a classic caller passes a floating-point prefix in FPRs.
   // A MIPS16 body with that signature supplies a classic entry adapter.
   DenseMap<const Symbol *, Defined *> fpStubs;
+  DenseMap<std::pair<const SectionBase *, uint64_t>, Defined *> fpEntries;
+  // A MIPS16 caller supplies its own classic-mode argument/return adapter.
+  using CallStubMap = DenseMap<const Symbol *, Defined *>;
+  DenseMap<const InputFile *, CallStubMap> fpCallStubs;
 
 public:
   MIPS(Ctx &);
@@ -40,7 +44,7 @@ public:
   void writePlt(uint8_t *buf, const Symbol &sym,
                 uint64_t pltEntryAddr) const override;
   template <bool HasFpStubs, class RelTy>
-  void scanSectionImpl(InputSectionBase &, Relocs<RelTy>);
+  void scanSectionImpl(InputSectionBase &, Relocs<RelTy>, const CallStubMap *);
   void scanSection(InputSectionBase &) override;
   bool needsThunk(RelExpr expr, RelType type, const InputFile *file,
                   uint64_t branchAddr, const Symbol &s,
@@ -134,32 +138,89 @@ template <class ELFT> uint32_t MIPS<ELFT>::calcEFlags() const {
 }
 
 template <class ELFT> void MIPS<ELFT>::collectFpStubs() {
+  DenseMap<const InputFile *, DenseMap<StringRef, Defined *>> localFunctions;
   for (InputSectionBase *isec : ctx.inputSections) {
     StringRef name = isec->name;
-    if (!name.consume_front(".mips16.fn."))
+    const bool entry = name.consume_front(".mips16.fn.");
+    if (!entry && !name.consume_front(".mips16.call.fp.") &&
+        !name.consume_front(".mips16.call."))
       continue;
     auto *stub = dyn_cast<InputSection>(isec);
     if (!stub || !(stub->flags & SHF_EXECINSTR))
       continue;
-    // PIC adapters identify their function with R_MIPS_NONE. A non-PIC
-    // adapter materializes the address with %hi/%lo. Use the relocation to
-    // identify the definition even for local symbols and discarded weak copies.
-    for (const auto &rel : stub->template relsOrRelas<ELFT>().rels) {
-      auto type = rel.getType(false);
-      if (type != R_MIPS_NONE && type != R_MIPS_HI16)
-        continue;
-      auto *body = dyn_cast<Defined>(&stub->file->getRelocTargetSym(rel));
-      if (!body || body->file != stub->file || !body->isMips16() ||
-          body->getName() != name)
-        continue;
-      if (auto *sec = dyn_cast_or_null<InputSection>(body->section)) {
-        sec->dependentSections.push_back(stub);
-        fpStubs.try_emplace(body, makeDefined(ctx, stub->file, stub->name,
-                                              STB_LOCAL, STV_DEFAULT, STT_FUNC,
-                                              0, stub->getSize(), stub));
+    // Use the adapter's own relocation to identify its callee, including
+    // static definitions and global definitions selected from an archive.
+    auto collect = [&](auto relocs) {
+      for (auto it = relocs.begin(); it != relocs.end(); ++it) {
+        const auto &rel = *it;
+        auto type = rel.getType(false);
+        if (type != R_MIPS_NONE && type != R_MIPS_HI16 &&
+            (entry || type != R_MIPS_26))
+          continue;
+        auto *body = dyn_cast<Defined>(&stub->file->getRelocTargetSym(rel));
+        if (!body)
+          continue;
+        if (body->isSection()) {
+          // Local function references can become section plus addend during
+          // assembly or a partial link. Match the function's actual address.
+          auto [defs, inserted] = localFunctions.try_emplace(stub->file);
+          if (inserted)
+            for (Symbol *s : stub->file->getSymbols())
+              if (auto *d = dyn_cast<Defined>(s);
+                  d && d->file == stub->file && d->isFunc())
+                defs->second.try_emplace(d->getName(), d);
+          Defined *local = defs->second.lookup(name);
+          if (!local || local->section != body->section)
+            continue;
+          int64_t addend = 0;
+          if constexpr (std::decay_t<decltype(rel)>::HasAddend) {
+            addend = rel.r_addend;
+          } else if (type != R_MIPS_NONE) {
+            ArrayRef<uint8_t> data = stub->content();
+            if (uint64_t(rel.r_offset) + 4 > data.size())
+              continue;
+            addend = getImplicitAddend(data.data() + rel.r_offset, type);
+            if (type == R_MIPS_HI16) {
+              auto lo = std::find_if(it + 1, relocs.end(), [&](const auto &r) {
+                return r.getType(false) == R_MIPS_LO16 &&
+                       r.getSymbol(false) == rel.getSymbol(false);
+              });
+              if (lo == relocs.end() ||
+                  uint64_t(lo->r_offset) + 4 > data.size())
+                continue;
+              addend +=
+                  getImplicitAddend(data.data() + lo->r_offset, R_MIPS_LO16);
+            }
+          }
+          if (local->value != body->value + addend)
+            continue;
+          body = local;
+        }
+        if (body->getName() != name ||
+            (entry ? !body->isMips16() || body->file != stub->file
+                   : body->isMips16()))
+          continue;
+        auto *sec = dyn_cast_or_null<InputSection>(body->section);
+        if (!sec)
+          continue;
+        auto &stubs = entry ? fpStubs : fpCallStubs[stub->file];
+        auto [adapter, inserted] = stubs.try_emplace(body, nullptr);
+        if (inserted) {
+          adapter->second =
+              makeDefined(ctx, stub->file, stub->name, STB_LOCAL, STV_DEFAULT,
+                          STT_FUNC, 0, stub->getSize(), stub);
+          sec->dependentSections.push_back(stub);
+          if (entry)
+            fpEntries.try_emplace({sec, body->value}, adapter->second);
+        }
+        break;
       }
-      break;
-    }
+    };
+    const auto relocs = stub->template relsOrRelas<ELFT>();
+    if (relocs.areRelocsRel())
+      collect(relocs.rels);
+    else
+      collect(relocs.relas);
   }
 }
 
@@ -878,7 +939,8 @@ static RelType getMipsPairType(RelType type, bool isLocal) {
 
 template <class ELFT>
 template <bool HasFpStubs, class RelTy>
-void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels) {
+void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels,
+                                 const CallStubMap *callStubs) {
   RelocScan rs(ctx, &sec);
   sec.relocations.reserve(rels.size());
   RelType type;
@@ -955,6 +1017,18 @@ void MIPS<ELFT>::scanSectionImpl(InputSectionBase &sec, Relocs<RelTy> rels) {
         if (Defined *stub = fpStubs.lookup(&sym); stub && stub->section != &sec)
           target = stub;
       }
+      if (HasFpStubs && type == R_MIPS_26 && sym.isSection()) {
+        auto &section = cast<Defined>(sym);
+        if (Defined *stub =
+                fpEntries.lookup({section.section, section.value + addend});
+            stub && stub->section != &sec) {
+          target = stub;
+          addend = 0;
+        }
+      }
+      if (HasFpStubs && callStubs && type == R_MIPS16_26 && !addend)
+        if (Defined *stub = callStubs->lookup(&sym))
+          target = stub;
       rs.process(expr, type, offset, *target, addend);
     }
   }
@@ -966,10 +1040,15 @@ template <class ELFT> void MIPS<ELFT>::scanSection(InputSectionBase &sec) {
   // scanner once per section to keep the ordinary relocation loop unchanged.
   auto scan = [&](auto entries) {
     if constexpr (!ELFT::Is64Bits) {
+      if (!fpCallStubs.empty()) {
+        auto it = fpCallStubs.find(sec.file);
+        if (it != fpCallStubs.end())
+          return scanSectionImpl<true>(sec, entries, &it->second);
+      }
       if (!fpStubs.empty())
-        return scanSectionImpl<true>(sec, entries);
+        return scanSectionImpl<true>(sec, entries, nullptr);
     }
-    scanSectionImpl<false>(sec, entries);
+    scanSectionImpl<false>(sec, entries, nullptr);
   };
   if (relocs.areRelocsRel())
     scan(relocs.rels);

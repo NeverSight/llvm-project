@@ -19,6 +19,9 @@
 
 namespace llvm {
 
+class Function;
+class MipsSubtarget;
+
 namespace Mips16HardFloatInfo {
 
 // Return types that matter for hard float are:
@@ -33,16 +36,19 @@ enum FPReturnVariant { FRet, DRet, CFRet, CDRet, NoFPRet };
 enum FPParamVariant { FSig, FFSig, FDSig, DSig, DDSig, DFSig, NoSig };
 
 // Architectural register numbers, shared by the IR stub pass and MC printer.
-// HighWord selects the upper word of one FR=1 FPR, not the adjacent FPR.
+// A stack transfer moves both consecutive GPRs through one aligned double.
 struct FPIntRegMove {
+  enum Kind { Word, HighWord, StackDouble };
   unsigned GPR;
   unsigned FPR;
-  bool HighWord;
+  Kind Transfer = Word;
 };
 
 using FPIntRegMoves = SmallVector<FPIntRegMove, 4>;
-FPIntRegMoves getFPParamMoves(FPParamVariant PV, bool LE, bool FP64);
-FPIntRegMoves getFPReturnMoves(FPReturnVariant RV, bool LE, bool FP64);
+FPIntRegMoves getFPParamMoves(FPParamVariant PV, const MipsSubtarget &ST);
+FPIntRegMoves getFPReturnMoves(FPReturnVariant RV, const MipsSubtarget &ST);
+
+bool needsFPHelperFromSig(const Function &F);
 
 struct FuncSignature {
   FPParamVariant ParamSig;

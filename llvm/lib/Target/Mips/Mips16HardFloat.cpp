@@ -137,7 +137,7 @@ static FPParamVariant whichFPParamVariantNeeded(Function &F) {
 // Figure out if we need float point based on the function parameters.
 // We need to move variables in and/or out of floating point
 // registers because of the ABI
-static bool needsFPStubFromParams(Function &F) {
+static bool needsFPStubFromParams(const Function &F) {
   if (F.arg_size() >=1) {
     Type *ArgType = F.getFunctionType()->getParamType(0);
     switch (ArgType->getTypeID()) {
@@ -151,7 +151,7 @@ static bool needsFPStubFromParams(Function &F) {
   return false;
 }
 
-static bool needsFPReturnHelper(Function &F) {
+static bool needsFPReturnHelper(const Function &F) {
   Type* RetType = F.getReturnType();
   return whichFPReturnVariant(RetType) != NoFPRet;
 }
@@ -161,7 +161,7 @@ static bool needsFPReturnHelper(FunctionType &FT) {
   return whichFPReturnVariant(RetType) != NoFPRet;
 }
 
-static bool needsFPHelperFromSig(Function &F) {
+bool llvm::Mips16HardFloatInfo::needsFPHelperFromSig(const Function &F) {
   return needsFPStubFromParams(F) || needsFPReturnHelper(F);
 }
 
@@ -169,8 +169,20 @@ static bool needsFPHelperFromSig(Function &F) {
 static std::string moveFPIntRegisters(ArrayRef<FPIntRegMove> Moves, bool ToFP) {
   std::string AsmText;
   for (const FPIntRegMove &Move : Moves) {
-    AsmText += ToFP ? (Move.HighWord ? "mthc1 " : "mtc1 ")
-                    : (Move.HighWord ? "mfhc1 " : "mfc1 ");
+    if (Move.Transfer == FPIntRegMove::StackDouble) {
+      // o32 reserves four argument words at the incoming SP. GPR order
+      // already matches memory order on either byte order.
+      std::string Words = (ToFP ? "sw $$" : "lw $$") +
+                          std::to_string(Move.GPR) + ", 0($$sp)\n" +
+                          (ToFP ? "sw $$" : "lw $$") +
+                          std::to_string(Move.GPR + 1) + ", 4($$sp)\n";
+      std::string Double = (ToFP ? "ldc1 $$f" : "sdc1 $$f") +
+                           std::to_string(Move.FPR) + ", 0($$sp)\n";
+      AsmText += ToFP ? Words + Double : Double + Words;
+      continue;
+    }
+    const bool High = Move.Transfer == FPIntRegMove::HighWord;
+    AsmText += ToFP ? (High ? "mthc1 " : "mtc1 ") : (High ? "mfhc1 " : "mfc1 ");
     AsmText += "$$" + std::to_string(Move.GPR) + ", $$f" +
                std::to_string(Move.FPR) + "\n";
   }
@@ -193,7 +205,6 @@ static void assureFPCallStub(Function &F, Function &Caller, Module *M,
   if (TM.isPositionIndependent())
     return;
   LLVMContext &Context = M->getContext();
-  bool LE = TM.isLittleEndian();
   std::string Name(F.getName());
   std::string SectionName = ".mips16.call.fp." + Name;
   std::string StubName = "__call_stub_fp_" + Name;
@@ -212,13 +223,13 @@ static void assureFPCallStub(Function &F, Function &Caller, Module *M,
   FStub->setSection(SectionName);
   BasicBlock *BB = BasicBlock::Create(Context, "entry", FStub);
   setStubTargetAttributes(*FStub, Caller);
-  bool FP64 = TM.getSubtargetImpl(Caller)->isFP64bit();
+  const MipsSubtarget &ST = *TM.getSubtargetImpl(Caller);
   FPReturnVariant RV = whichFPReturnVariant(FStub->getReturnType());
   FPParamVariant PV = whichFPParamVariantNeeded(F);
 
   std::string AsmText;
   AsmText += ".set reorder\n";
-  AsmText += moveFPIntRegisters(getFPParamMoves(PV, LE, FP64), true);
+  AsmText += moveFPIntRegisters(getFPParamMoves(PV, ST), true);
   if (RV != NoFPRet) {
     AsmText += "move $$18, $$31\n";
     AsmText += "jal " + Name + "\n";
@@ -227,7 +238,7 @@ static void assureFPCallStub(Function &F, Function &Caller, Module *M,
     AsmText += "addiu  $$25, $$25, %lo(" + Name + ")\n";
   }
 
-  AsmText += moveFPIntRegisters(getFPReturnMoves(RV, LE, FP64), false);
+  AsmText += moveFPIntRegisters(getFPReturnMoves(RV, ST), false);
 
   if (RV != NoFPRet)
     AsmText += "jr $$18\n";
@@ -337,7 +348,6 @@ static bool fixupFPReturnAndCall(Function &F, Module *M,
 static void createFPFnStub(Function *F, Module *M, FPParamVariant PV,
                            const MipsTargetMachine &TM) {
   bool PicMode = TM.isPositionIndependent();
-  bool LE = TM.isLittleEndian();
   LLVMContext &Context = M->getContext();
   std::string Name(F->getName());
   std::string SectionName = ".mips16.fn." + Name;
@@ -364,8 +374,8 @@ static void createFPFnStub(Function *F, Module *M, FPParamVariant PV,
   } else
     AsmText += "la $$25, " + Name + "\n";
   setStubTargetAttributes(*FStub, *F);
-  AsmText += moveFPIntRegisters(
-      getFPParamMoves(PV, LE, TM.getSubtargetImpl(*F)->isFP64bit()), false);
+  AsmText +=
+      moveFPIntRegisters(getFPParamMoves(PV, *TM.getSubtargetImpl(*F)), false);
   AsmText += "jr $$25\n";
   AsmText += LocalName + " = " + Name + "\n";
   emitInlineAsm(Context, BB, AsmText);

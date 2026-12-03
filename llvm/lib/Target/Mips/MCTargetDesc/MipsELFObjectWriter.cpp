@@ -518,10 +518,12 @@ bool MipsELFObjectWriter::needsRelocateWithSymbol(const MCValue &V,
   case ELF::R_MIPS_16:
   case ELF::R_MIPS_32:
   case ELF::R_MIPS_GPREL32:
+  case ELF::R_MIPS_26:
+    // The linker needs the callee's ISA tag for a mode switch or an o32
+    // hard-float adapter, even when LTO makes the function local.
     if (Sym->getOther() & ELF::STO_MIPS_MICROMIPS)
       return true;
     [[fallthrough]];
-  case ELF::R_MIPS_26:
   case ELF::R_MIPS_64:
   case ELF::R_MIPS_GPREL16:
   case ELF::R_MIPS_PC16:

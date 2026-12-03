@@ -14,6 +14,14 @@
 ; RUN: llc -mtriple=mips-linux-gnu -mcpu=mips32r2 -mattr=+mips16,-fp64 -relocation-model=static < %s | FileCheck %s --check-prefixes=ALL,BE32
 ; RUN: llc -mtriple=mipsel-linux-gnu -mcpu=mips32r2 -mattr=+mips16,+fp64 -relocation-model=static < %s | FileCheck %s --check-prefixes=ALL,LE64
 ; RUN: llc -mtriple=mips-linux-gnu -mcpu=mips32r2 -mattr=+mips16,+fp64 -relocation-model=static < %s | FileCheck %s --check-prefixes=ALL,BE64
+; RUN: llc -mtriple=mipsel-linux-gnu -mcpu=mips32r2 -mattr=+mips16,+fpxx,+nooddspreg -relocation-model=static -filetype=obj %s -o %t.le2
+; RUN: llvm-objdump -dr --mattr=-mips16 %t.le2 | FileCheck %s --check-prefixes=XX,XXLE
+; RUN: llc -mtriple=mips-linux-gnu -mcpu=mips32r2 -mattr=+mips16,+fpxx,+nooddspreg -relocation-model=static -filetype=obj %s -o %t.be2
+; RUN: llvm-objdump -dr --mattr=-mips16 %t.be2 | FileCheck %s --check-prefixes=XX,XXBE
+; RUN: llc -mtriple=mipsel-linux-gnu -mcpu=mips32 -mattr=+mips16,+fpxx,+nooddspreg -relocation-model=static -filetype=obj %s -o %t.le1
+; RUN: llvm-objdump -dr --mattr=-mips16 %t.le1 | FileCheck %s --check-prefix=R1
+; RUN: llc -mtriple=mips-linux-gnu -mcpu=mips32 -mattr=+mips16,+fpxx,+nooddspreg -relocation-model=static -filetype=obj %s -o %t.be1
+; RUN: llvm-objdump -dr --mattr=-mips16 %t.be1 | FileCheck %s --check-prefix=R1
 ;
 ; Parameter and return transports must agree between raw IR stubs and MC
 ; libcall stubs. Only the words of a double change order on big endian;
@@ -174,3 +182,57 @@ define double @convert_integer(i64 %a) {
 ; RET-BE64: mfc1 $3, $f0
 ; RET-BE64-NEXT: mfhc1 $2, $f0
 ; RET-BE64: jr $18
+
+; Check object instructions and architectural delay slots. Both the entry
+; adapter and the generated conversion libcall must obey FPXX.
+; XX-LABEL: <__fn_stub_entry_dd>:
+; XXLE:      mfc1 $4, $f12
+; XXLE-NEXT: mfhc1 $5, $f12
+; XXLE-NEXT: mfc1 $6, $f14
+; XXLE-NEXT: mfhc1 $7, $f14
+; XXBE:      mfc1 $5, $f12
+; XXBE-NEXT: mfhc1 $4, $f12
+; XXBE-NEXT: mfc1 $7, $f14
+; XXBE-NEXT: mfhc1 $6, $f14
+; XX-LABEL: <__call_stub_fp___fixdfdi>:
+; XXLE:      mtc1 $4, $f12
+; XXLE-NEXT: mthc1 $5, $f12
+; XXBE:      mtc1 $5, $f12
+; XXBE-NEXT: mthc1 $4, $f12
+; XX:        R_MIPS_26{{.*}}__fixdfdi
+; XX-NEXT:   nop
+; XX-NEXT:   jr $18
+; XX-NEXT:   nop
+; XX-LABEL: <__call_stub_fp___floatdidf>:
+; XX:        R_MIPS_26{{.*}}__floatdidf
+; XX-NEXT:   nop
+; XXLE-NEXT: mfc1 $2, $f0
+; XXLE-NEXT: mfhc1 $3, $f0
+; XXBE-NEXT: mfc1 $3, $f0
+; XXBE-NEXT: mfhc1 $2, $f0
+; XX-NEXT:   jr $18
+; XX-NEXT:   nop
+
+; R1-LABEL: <__fn_stub_entry_dd>:
+; R1:       sdc1 $f12, 0x0($sp)
+; R1-NEXT:  lw $4, 0x0($sp)
+; R1-NEXT:  lw $5, 0x4($sp)
+; R1-NEXT:  sdc1 $f14, 0x0($sp)
+; R1-NEXT:  lw $6, 0x0($sp)
+; R1-NEXT:  lw $7, 0x4($sp)
+; R1-LABEL: <__call_stub_fp___fixdfdi>:
+; R1:       sw $4, 0x0($sp)
+; R1-NEXT:  sw $5, 0x4($sp)
+; R1-NEXT:  ldc1 $f12, 0x0($sp)
+; R1:       R_MIPS_26{{.*}}__fixdfdi
+; R1-NEXT:  nop
+; R1-NEXT:  jr $18
+; R1-NEXT:  nop
+; R1-LABEL: <__call_stub_fp___floatdidf>:
+; R1:       R_MIPS_26{{.*}}__floatdidf
+; R1-NEXT:  nop
+; R1-NEXT:  sdc1 $f0, 0x0($sp)
+; R1-NEXT:  lw $2, 0x0($sp)
+; R1-NEXT:  lw $3, 0x4($sp)
+; R1-NEXT:  jr $18
+; R1-NEXT:  nop

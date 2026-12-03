@@ -947,16 +947,36 @@ void MipsAsmPrinter::EmitInstrRegRegReg(const MCSubtargetInfo &STI,
 void MipsAsmPrinter::EmitFPIntMoves(
     const MCSubtargetInfo &STI,
     ArrayRef<Mips16HardFloatInfo::FPIntRegMove> Moves, bool ToFP) {
+  const bool FP64 = STI.hasFeature(Mips::FeatureFP64Bit);
   for (const auto &Move : Moves) {
-    unsigned Opcode = ToFP ? (Move.HighWord ? Mips::MTHC1_D64 : Mips::MTC1)
-                           : (Move.HighWord ? Mips::MFHC1_D64 : Mips::MFC1);
     unsigned GPR = Mips::GPR32RegClass.getRegister(Move.GPR);
-    unsigned FPR = Move.HighWord ? Mips::FGR64RegClass.getRegister(Move.FPR)
-                                 : Mips::FGR32RegClass.getRegister(Move.FPR);
-    if (ToFP && Move.HighWord)
-      EmitInstrRegRegReg(STI, Opcode, FPR, FPR, GPR);
+    if (Move.Transfer == Mips16HardFloatInfo::FPIntRegMove::Word) {
+      unsigned FPR = Mips::FGR32RegClass.getRegister(Move.FPR);
+      EmitInstrRegReg(STI, ToFP ? Mips::MTC1 : Mips::MFC1, GPR, FPR);
+      continue;
+    }
+    unsigned FPR = FP64 ? Mips::FGR64RegClass.getRegister(Move.FPR)
+                        : Mips::AFGR64RegClass.getRegister(Move.FPR / 2);
+    if (Move.Transfer == Mips16HardFloatInfo::FPIntRegMove::StackDouble) {
+      auto Memory = [&](unsigned Opcode, unsigned Reg, int Offset) {
+        OutStreamer->emitInstruction(
+            MCInstBuilder(Opcode).addReg(Reg).addReg(Mips::SP).addImm(Offset),
+            STI);
+      };
+      if (!ToFP)
+        Memory(FP64 ? Mips::SDC164 : Mips::SDC1, FPR, 0);
+      Memory(ToFP ? Mips::SW : Mips::LW, GPR, 0);
+      Memory(ToFP ? Mips::SW : Mips::LW,
+             Mips::GPR32RegClass.getRegister(Move.GPR + 1), 4);
+      if (ToFP)
+        Memory(FP64 ? Mips::LDC164 : Mips::LDC1, FPR, 0);
+      continue;
+    }
+    if (ToFP)
+      EmitInstrRegRegReg(STI, FP64 ? Mips::MTHC1_D64 : Mips::MTHC1_D32, FPR,
+                         FPR, GPR);
     else
-      EmitInstrRegReg(STI, Opcode, GPR, FPR);
+      EmitInstrRegReg(STI, FP64 ? Mips::MFHC1_D64 : Mips::MFHC1_D32, GPR, FPR);
   }
 }
 
@@ -965,7 +985,6 @@ void MipsAsmPrinter::EmitFPCallStub(const char *Symbol,
   using namespace Mips16HardFloatInfo;
 
   MCSymbol *MSymbol = OutContext.getOrCreateSymbol(StringRef(Symbol));
-  bool LE = getDataLayout().isLittleEndian();
   const auto *Signature = StubInfo.Signature;
   const MipsSubtarget &CallerSTI = *StubInfo.Subtarget;
   // Keep the originating function's ISA and FPR mode after MachineFunctions
@@ -1064,7 +1083,8 @@ void MipsAsmPrinter::EmitFPCallStub(const char *Symbol,
   // Only handle non-pic for now.
   assert(!isPositionIndependent() &&
          "should not be here if we are compiling pic");
-  TS.emitDirectiveSetReorder();
+  TS.emitDirectiveSetPush();
+  TS.emitDirectiveSetNoReorder();
   //
   // We need to add a MipsMCExpr class to MCTargetDesc to fully implement
   // stubs without raw text but this current patch is for compiler generated
@@ -1082,24 +1102,25 @@ void MipsAsmPrinter::EmitFPCallStub(const char *Symbol,
 
   EmitInstrRegRegReg(*STI, Mips::OR, Mips::S2, Mips::RA, Mips::ZERO);
 
-  EmitFPIntMoves(
-      *STI, getFPParamMoves(Signature->ParamSig, LE, CallerSTI.isFP64bit()),
-      true);
+  EmitFPIntMoves(*STI, getFPParamMoves(Signature->ParamSig, CallerSTI), true);
 
   // Jal xxxx
   //
   EmitJal(*STI, MSymbol);
+  // MC emits directly to the object. The return value is only available
+  // after the callee has run, past the call's architectural delay slot.
+  TS.emitNop(SMLoc(), STI.get());
 
   // fix return values
-  EmitFPIntMoves(*STI,
-                 getFPReturnMoves(Signature->RetSig, LE, CallerSTI.isFP64bit()),
-                 false);
+  EmitFPIntMoves(*STI, getFPReturnMoves(Signature->RetSig, CallerSTI), false);
   //
   // do the return
   // if (Signature->RetSig == NoFPRet)
   //  llvm_unreachable("should not be any stubs here with no return value");
   // else
   EmitInstrReg(*STI, Mips::JR, Mips::S2);
+  TS.emitNop(SMLoc(), STI.get());
+  TS.emitDirectiveSetPop(*STI);
 
   MCSymbol *Tmp = OutContext.createTempSymbol();
   OutStreamer->emitLabel(Tmp);
