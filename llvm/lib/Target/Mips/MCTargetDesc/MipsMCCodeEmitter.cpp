@@ -824,6 +824,18 @@ unsigned MipsMCCodeEmitter::getImmOpValue(const MCInst &MI, const MCOperand &MO,
       case Mips::S_GOT_CALL:
         Kind = Mips::fixup_Mips16_CALL16;
         break;
+      case Mips::S_TLSGD:
+        Kind = Mips::fixup_Mips16_TLS_GD;
+        break;
+      case Mips::S_TLSLDM:
+        Kind = Mips::fixup_Mips16_TLS_LDM;
+        break;
+      case Mips::S_DTPREL_HI:
+        Kind = Mips::fixup_Mips16_TLS_DTPREL_HI16;
+        break;
+      case Mips::S_DTPREL_LO:
+        Kind = Mips::fixup_Mips16_TLS_DTPREL_LO16;
+        break;
       case Mips::S_GOTTPREL:
         Kind = Mips::fixup_Mips16_TLS_GOTTPREL;
         break;

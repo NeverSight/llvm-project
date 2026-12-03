@@ -1,4 +1,8 @@
 ; RUN: llc  -mtriple=mipsel-- -mattr=mips16 -relocation-model=pic -O3 < %s | FileCheck %s -check-prefix=PIC16
+; RUN: llc -mtriple=mips -mcpu=mips32r2 -mattr=+mips16 -relocation-model=pic -filetype=obj < %s | llvm-readobj -r - | FileCheck %s --check-prefix=OBJ
+; RUN: llc -mtriple=mipsel -mcpu=mips32r2 -mattr=+mips16 -relocation-model=pic -filetype=obj < %s | llvm-readobj -r - | FileCheck %s --check-prefix=OBJ
+
+; OBJ-DAG: R_MIPS16_TLS_GD a
 
 @a = thread_local global i32 4, align 4
 

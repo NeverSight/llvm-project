@@ -74,6 +74,17 @@ static uint64_t adjustFixupValue(const MCFixup &Fixup, uint64_t Value,
   case Mips::fixup_MIPS_PCLO16:
     Value &= 0xffff;
     break;
+  case Mips::fixup_Mips16_TLS_GD:
+  case Mips::fixup_Mips16_TLS_LDM:
+  case Mips::fixup_Mips16_TLS_DTPREL_HI16:
+  case Mips::fixup_Mips16_TLS_DTPREL_LO16:
+    // In an o32 REL object even DTPREL_HI16 carries a signed, unshifted
+    // addend. The linker applies the high-half rounding after TLS layout.
+    if (!isInt<16>(Value))
+      Ctx.reportError(Fixup.getLoc(),
+                      "MIPS16 TLS relocation addend out of range");
+    Value &= 0xffff;
+    break;
   case Mips::fixup_Mips_AnyImm16:
     if (!isInt<16>(Value) && !isUInt<16>(Value))
       Ctx.reportError(Fixup.getLoc(),
@@ -300,6 +311,10 @@ static bool shouldForceRelocation(const MCFixup &Fixup) {
   case Mips::fixup_Mips_GOT_DISP:
   case Mips::fixup_Mips_GOT_HI16:
   case Mips::fixup_Mips_GOT_LO16:
+  case Mips::fixup_Mips16_TLS_GD:
+  case Mips::fixup_Mips16_TLS_LDM:
+  case Mips::fixup_Mips16_TLS_DTPREL_HI16:
+  case Mips::fixup_Mips16_TLS_DTPREL_LO16:
   case Mips::fixup_Mips16_TLS_GOTTPREL:
   case Mips::fixup_Mips16_TLS_TPREL_HI16:
   case Mips::fixup_Mips16_TLS_TPREL_LO16:
@@ -700,6 +715,10 @@ std::optional<MCFixupKind> MipsAsmBackend::getFixupKind(StringRef Name) const {
       .Case("R_MIPS_GOT_DISP", Mips::fixup_Mips_GOT_DISP)
       .Case("R_MIPS_GOT_HI16", Mips::fixup_Mips_GOT_HI16)
       .Case("R_MIPS_GOT_LO16", Mips::fixup_Mips_GOT_LO16)
+      .Case("R_MIPS16_TLS_GD", Mips::fixup_Mips16_TLS_GD)
+      .Case("R_MIPS16_TLS_LDM", Mips::fixup_Mips16_TLS_LDM)
+      .Case("R_MIPS16_TLS_DTPREL_HI16", Mips::fixup_Mips16_TLS_DTPREL_HI16)
+      .Case("R_MIPS16_TLS_DTPREL_LO16", Mips::fixup_Mips16_TLS_DTPREL_LO16)
       .Case("R_MIPS_TLS_GOTTPREL", Mips::fixup_Mips_GOTTPREL)
       .Case("R_MIPS_TLS_DTPREL_HI16", Mips::fixup_Mips_DTPREL_HI)
       .Case("R_MIPS_TLS_DTPREL_LO16", Mips::fixup_Mips_DTPREL_LO)
@@ -748,6 +767,10 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_Mips16_GOT16", 0, 16, 0 },
     { "fixup_Mips16_CALL16", 0, 16, 0 },
     { "fixup_Mips16_GPREL", 0, 16, 0 },
+    { "fixup_Mips16_TLS_GD", 0, 16, 0 },
+    { "fixup_Mips16_TLS_LDM", 0, 16, 0 },
+    { "fixup_Mips16_TLS_DTPREL_HI16", 0, 16, 0 },
+    { "fixup_Mips16_TLS_DTPREL_LO16", 0, 16, 0 },
     { "fixup_Mips16_TLS_GOTTPREL", 0, 16, 0 },
     { "fixup_Mips16_TLS_TPREL_HI16", 0, 16, 0 },
     { "fixup_Mips16_TLS_TPREL_LO16", 0, 16, 0 },
@@ -849,6 +872,10 @@ MCFixupKindInfo MipsAsmBackend::getFixupKindInfo(MCFixupKind Kind) const {
     { "fixup_Mips16_GOT16", 0, 16, 0 },
     { "fixup_Mips16_CALL16", 0, 16, 0 },
     { "fixup_Mips16_GPREL", 0, 16, 0 },
+    { "fixup_Mips16_TLS_GD", 0, 16, 0 },
+    { "fixup_Mips16_TLS_LDM", 0, 16, 0 },
+    { "fixup_Mips16_TLS_DTPREL_HI16", 0, 16, 0 },
+    { "fixup_Mips16_TLS_DTPREL_LO16", 0, 16, 0 },
     { "fixup_Mips16_TLS_GOTTPREL", 0, 16, 0 },
     { "fixup_Mips16_TLS_TPREL_HI16", 0, 16, 0 },
     { "fixup_Mips16_TLS_TPREL_LO16", 0, 16, 0 },

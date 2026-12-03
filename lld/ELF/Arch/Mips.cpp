@@ -314,6 +314,8 @@ RelExpr MIPS<ELFT>::getRelExpr(RelType type, const Symbol &s,
   case R_MICROMIPS_GOT_OFST:
   case R_MIPS_SUB:
     return R_ABS;
+  case R_MIPS16_TLS_DTPREL_HI16:
+  case R_MIPS16_TLS_DTPREL_LO16:
   case R_MIPS_TLS_DTPREL_HI16:
   case R_MIPS_TLS_DTPREL_LO16:
   case R_MIPS_TLS_DTPREL32:
@@ -373,9 +375,11 @@ RelExpr MIPS<ELFT>::getRelExpr(RelType type, const Symbol &s,
   case R_MIPS_GOT_PAGE:
   case R_MICROMIPS_GOT_PAGE:
     return RE_MIPS_GOT_LOCAL_PAGE;
+  case R_MIPS16_TLS_GD:
   case R_MIPS_TLS_GD:
   case R_MICROMIPS_TLS_GD:
     return RE_MIPS_TLSGD;
+  case R_MIPS16_TLS_LDM:
   case R_MIPS_TLS_LDM:
   case R_MICROMIPS_TLS_LDM:
     return RE_MIPS_TLSLD;
@@ -706,6 +710,10 @@ int64_t MIPS<ELFT>::getImplicitAddend(const uint8_t *buf, RelType type) const {
   case R_MIPS16_GOT16:
     return SignExtend64<32>(
         uint32_t(decodeMips16Imm16(readShuffle<e>(ctx, buf))) << 16);
+  case R_MIPS16_TLS_GD:
+  case R_MIPS16_TLS_LDM:
+  case R_MIPS16_TLS_DTPREL_HI16:
+  case R_MIPS16_TLS_DTPREL_LO16:
   case R_MIPS16_LO16:
   case R_MIPS16_TLS_GOTTPREL:
   case R_MIPS16_TLS_TPREL_HI16:
@@ -1120,6 +1128,7 @@ void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
   // https://www.linux-mips.org/wiki/NPTL
   if (type == R_MIPS_TLS_DTPREL_HI16 || type == R_MIPS_TLS_DTPREL_LO16 ||
       type == R_MIPS_TLS_DTPREL32 || type == R_MIPS_TLS_DTPREL64 ||
+      type == R_MIPS16_TLS_DTPREL_HI16 || type == R_MIPS16_TLS_DTPREL_LO16 ||
       type == R_MICROMIPS_TLS_DTPREL_HI16 ||
       type == R_MICROMIPS_TLS_DTPREL_LO16) {
     val -= 0x8000;
@@ -1172,6 +1181,7 @@ void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
     checkInt(ctx, loc, val, 17, rel);
     writeMips16Imm16(ctx, loc, val >> 1);
     break;
+  case R_MIPS16_TLS_DTPREL_HI16:
   case R_MIPS16_TLS_TPREL_HI16:
   case R_MIPS16_HI16:
     writeMips16Imm16(ctx, loc, (val + 0x8000) >> 16);
@@ -1182,11 +1192,14 @@ void MIPS<ELFT>::relocate(uint8_t *loc, const Relocation &rel,
       break;
     }
     [[fallthrough]];
+  case R_MIPS16_TLS_GD:
+  case R_MIPS16_TLS_LDM:
   case R_MIPS16_CALL16:
   case R_MIPS16_TLS_GOTTPREL:
   case R_MIPS16_GPREL:
     checkInt(ctx, loc, val, 16, rel);
     [[fallthrough]];
+  case R_MIPS16_TLS_DTPREL_LO16:
   case R_MIPS16_TLS_TPREL_LO16:
   case R_MIPS16_LO16:
     writeMips16Imm16(ctx, loc, val);
