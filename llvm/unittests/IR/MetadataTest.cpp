@@ -33,6 +33,34 @@ LLVM_ABI extern cl::opt<bool> PickMergedSourceLocations;
 
 namespace {
 
+TEST(MetadataKindTest, FixedNamesAndContextLocalIDs) {
+  LLVMContext A, B;
+  SmallVector<StringRef> Names = {"stale"};
+  A.getMDKindNames(Names);
+  ASSERT_GT(Names.size(), static_cast<unsigned>(LLVMContext::MD_tbaa));
+  EXPECT_EQ("dbg", Names[LLVMContext::MD_dbg]);
+  EXPECT_EQ("tbaa", Names[LLVMContext::MD_tbaa]);
+  const unsigned FirstCustom = Names.size();
+
+  StringRef EmbeddedNull("custom\0name", 11);
+  EXPECT_EQ(FirstCustom, A.getMDKindID("custom"));
+  EXPECT_EQ(FirstCustom + 1, A.getMDKindID(EmbeddedNull));
+  EXPECT_EQ(FirstCustom, B.getMDKindID(EmbeddedNull));
+  EXPECT_EQ(FirstCustom + 1, B.getMDKindID("custom"));
+  EXPECT_EQ(FirstCustom + 1, A.getMDKindID(EmbeddedNull));
+  EXPECT_EQ(LLVMContext::MD_dbg, A.getMDKindID("dbg"));
+  EXPECT_EQ(LLVMContext::MD_tbaa, B.getMDKindID("tbaa"));
+
+  A.getMDKindNames(Names);
+  ASSERT_EQ(FirstCustom + 2, Names.size());
+  EXPECT_EQ("custom", Names[FirstCustom]);
+  EXPECT_EQ(EmbeddedNull, Names[FirstCustom + 1]);
+  B.getMDKindNames(Names);
+  ASSERT_EQ(FirstCustom + 2, Names.size());
+  EXPECT_EQ(EmbeddedNull, Names[FirstCustom]);
+  EXPECT_EQ("custom", Names[FirstCustom + 1]);
+}
+
 TEST(ContextAndReplaceableUsesTest, FromContext) {
   LLVMContext Context;
   ContextAndReplaceableUses CRU(Context);

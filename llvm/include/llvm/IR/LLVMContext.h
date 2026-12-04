@@ -102,12 +102,12 @@ public:
     OB_LastBundleID = OB_deactivation_symbol
   };
 
-  /// getMDKindID - Return a unique non-zero ID for the specified metadata kind.
-  /// This ID is uniqued across modules in the current LLVMContext.
+  /// Return the ID of a metadata kind. Custom kinds get a context-local ID
+  /// after the fixed MD_* IDs.
   LLVM_ABI unsigned getMDKindID(StringRef Name) const;
 
-  /// getMDKindNames - Populate client supplied SmallVector with the name for
-  /// custom metadata IDs registered in this LLVMContext.
+  /// Populate Result with the names of the fixed and registered custom kinds
+  /// in increasing ID order.
   LLVM_ABI void getMDKindNames(SmallVectorImpl<StringRef> &Result) const;
 
   /// getOperandBundleTags - Populate client supplied SmallVector with the

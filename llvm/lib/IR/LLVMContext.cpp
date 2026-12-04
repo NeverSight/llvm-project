@@ -16,6 +16,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/DiagnosticPrinter.h"
@@ -26,7 +27,9 @@
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
 #include <cstdlib>
+#include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 
 using namespace llvm;
@@ -64,21 +67,21 @@ static StringRef knownBundleName(unsigned BundleTagID) {
   llvm_unreachable("covered switch");
 }
 
-LLVMContext::LLVMContext() : pImpl(new LLVMContextImpl(*this)) {
-  // Create the fixed metadata kinds. This is done in the same order as the
-  // MD_* enum values so that they correspond.
-  std::pair<unsigned, StringRef> MDKinds[] = {
-#define LLVM_FIXED_MD_KIND(EnumID, Name, Value) {EnumID, Name},
+// These IDs are fixed by the bitcode and IR APIs in every context.
+static constexpr StringLiteral FixedMDKindNames[] = {
+#define LLVM_FIXED_MD_KIND(EnumID, Name, Value) Name,
 #include "llvm/IR/FixedMetadataKinds.def"
 #undef LLVM_FIXED_MD_KIND
-  };
+};
 
-  for (auto &MDKind : MDKinds) {
-    unsigned ID = getMDKindID(MDKind.second);
-    assert(ID == MDKind.first && "metadata kind id drifted");
-    (void)ID;
-  }
+#define LLVM_FIXED_MD_KIND(EnumID, Name, Value)                                \
+  static_assert(std::string_view(FixedMDKindNames[LLVMContext::EnumID]) ==     \
+                    Name,                                                      \
+                "metadata kind ID drifted");
+#include "llvm/IR/FixedMetadataKinds.def"
+#undef LLVM_FIXED_MD_KIND
 
+LLVMContext::LLVMContext() : pImpl(new LLVMContextImpl(*this)) {
   for (unsigned BundleTagID = LLVMContext::OB_deopt;
        BundleTagID <= LLVMContext::OB_LastBundleID; ++BundleTagID) {
     [[maybe_unused]] const auto *Entry =
@@ -274,22 +277,24 @@ void LLVMContext::diagnose(const DiagnosticInfo &DI) {
 // Metadata Kind Uniquing
 //===----------------------------------------------------------------------===//
 
-/// Return a unique non-zero ID for the specified metadata kind.
 unsigned LLVMContext::getMDKindID(StringRef Name) const {
-  // If this is new, assign it its ID.
-  return pImpl->CustomMDKindNames.insert(
-                                     std::make_pair(
-                                         Name, pImpl->CustomMDKindNames.size()))
-      .first->second;
+  constexpr unsigned NumFixedKinds = std::size(FixedMDKindNames);
+  const unsigned ID = StringSwitch<unsigned>(Name)
+#define LLVM_FIXED_MD_KIND(EnumID, Name, Value) .Case(Name, Value)
+#include "llvm/IR/FixedMetadataKinds.def"
+#undef LLVM_FIXED_MD_KIND
+                          .Default(NumFixedKinds);
+  if (ID != NumFixedKinds)
+    return ID;
+  auto &Custom = pImpl->CustomMDKindNames;
+  return Custom.try_emplace(Name, NumFixedKinds + Custom.size()).first->second;
 }
 
-/// getHandlerNames - Populate client-supplied smallvector using custom
-/// metadata name and ID.
 void LLVMContext::getMDKindNames(SmallVectorImpl<StringRef> &Names) const {
-  Names.resize(pImpl->CustomMDKindNames.size());
-  for (StringMap<unsigned>::const_iterator I = pImpl->CustomMDKindNames.begin(),
-       E = pImpl->CustomMDKindNames.end(); I != E; ++I)
-    Names[I->second] = I->first();
+  Names.assign(std::begin(FixedMDKindNames), std::end(FixedMDKindNames));
+  Names.resize(Names.size() + pImpl->CustomMDKindNames.size());
+  for (const auto &Entry : pImpl->CustomMDKindNames)
+    Names[Entry.second] = Entry.first();
 }
 
 void LLVMContext::getOperandBundleTags(SmallVectorImpl<StringRef> &Tags) const {
