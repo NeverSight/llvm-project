@@ -45,7 +45,9 @@ let Predicates = [HasVendorXCVbitmanip, IsRV32],
 
   def CV_BCLR : CVBitManipRII<0b00, 0b001, "cv.bclr">;
   def CV_BSET : CVBitManipRII<0b01, 0b001, "cv.bset">;
-  def CV_BITREV : CVBitManipRII<0b11, 0b001, "cv.bitrev", uimm2>;
+  def CV_BITREV : CVBitManipRII<0b11, 0b001, "cv.bitrev", uimm2> {
+    let Inst{29-27} = 0b000;
+  }
 
   def CV_EXTRACTR : CVBitManipRR<0b0011000, "cv.extractr">;
   def CV_EXTRACTUR : CVBitManipRR<0b0011001, "cv.extractur">;
@@ -366,8 +368,12 @@ multiclass CVSIMDShift<bits<5> funct5, bit F, bit funct1, string mnemonic> {
   def CV_ # NAME # _B : CVSIMDRR<funct5, F, funct1, 0b001, "cv." # mnemonic # ".b">;
   def CV_ # NAME # _SC_H : CVSIMDRR<funct5, F, funct1, 0b100, "cv." # mnemonic # ".sc.h">;
   def CV_ # NAME # _SC_B : CVSIMDRR<funct5, F, funct1, 0b101, "cv." # mnemonic # ".sc.b">;
-  def CV_ # NAME # _SCI_H : CVSIMDRU<funct5, F, 0b110, "cv." # mnemonic # ".sci.h", uimm4>;
-  def CV_ # NAME # _SCI_B : CVSIMDRU<funct5, F, 0b111, "cv." # mnemonic # ".sci.b", uimm3>;
+  def CV_ # NAME # _SCI_H : CVSIMDRU<funct5, F, 0b110, "cv." # mnemonic # ".sci.h", uimm4> {
+    let Inst{24-23} = 0b00;
+  }
+  def CV_ # NAME # _SCI_B : CVSIMDRU<funct5, F, 0b111, "cv." # mnemonic # ".sci.b", uimm3> {
+    let Inst{24-22} = 0b000;
+  }
 }
 
 multiclass CVSIMDBinarySignedWb<bits<5> funct5, bit F, bit funct1, string mnemonic> {
