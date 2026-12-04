@@ -262,34 +262,41 @@ public:
   // Read a VBR that may have a value up to 64-bits in size. The chunk size of
   // the VBR must still be <= 32 bits though.
   Expected<uint64_t> ReadVBR64(const unsigned NumBits) {
-    Expected<uint64_t> MaybeRead = Read(NumBits);
-    if (!MaybeRead)
-      return MaybeRead;
-    uint32_t Piece = MaybeRead.get();
     assert(NumBits <= 32 && NumBits >= 1 && "Invalid NumBits value");
-    const uint32_t MaskBitOrder = (NumBits - 1);
-    const uint32_t Mask = 1UL << MaskBitOrder;
-
-    if ((Piece & Mask) == 0)
-      return uint64_t(Piece);
-
+    const unsigned PayloadBits = NumBits - 1;
+    const uint32_t Mask = uint32_t(1) << PayloadBits;
     uint64_t Result = 0;
     unsigned NextBit = 0;
-    while (true) {
-      Result |= uint64_t(Piece & (Mask - 1)) << NextBit;
 
-      if ((Piece & Mask) == 0)
+    // The bitcode writer uses VBR6 for unabbreviated record operands. Two
+    // buffered groups cover a byte. Keep both payloads if the value is wider.
+    if (NumBits == 6 && BitsInCurWord >= 12) {
+      const unsigned First = CurWord & 63;
+      if (!(First & 32)) {
+        CurWord >>= 6;
+        BitsInCurWord -= 6;
+        return First;
+      }
+      const unsigned Second = (CurWord >> 6) & 63;
+      CurWord >>= 12;
+      BitsInCurWord -= 12;
+      Result = (First & 31) | ((Second & 31) << 5);
+      if (!(Second & 32))
         return Result;
+      NextBit = 10;
+    }
 
-      NextBit += NumBits-1;
+    for (;;) {
+      Expected<word_t> Piece = Read(NumBits);
+      if (!Piece)
+        return Piece.takeError();
+      Result |= uint64_t(*Piece & (Mask - 1)) << NextBit;
+      if (!(*Piece & Mask))
+        return Result;
+      NextBit += PayloadBits;
       if (NextBit >= 64)
         return createStringError(std::errc::illegal_byte_sequence,
                                  "Unterminated VBR");
-
-      MaybeRead = Read(NumBits);
-      if (!MaybeRead)
-        return MaybeRead;
-      Piece = MaybeRead.get();
     }
   }
 

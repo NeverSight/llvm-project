@@ -161,6 +161,36 @@ TEST(BitstreamReaderTest, shortRead) {
   }
 }
 
+TEST(BitstreamReaderTest, VBR64AcrossBufferedGroups) {
+  const uint64_t Values[] = {0, 31, 32, 1023, 1024, UINT64_MAX};
+  for (unsigned Offset = 0; Offset < 64; ++Offset) {
+    SCOPED_TRACE(Offset);
+    SmallVector<char> Buffer;
+    uint64_t End;
+    {
+      BitstreamWriter Writer(Buffer);
+      for (unsigned I = 0; I < Offset; ++I)
+        Writer.Emit(0, 1);
+      for (uint64_t Value : Values)
+        Writer.EmitVBR64(Value, 6);
+      End = Writer.GetCurrentBitNo();
+      Writer.Emit(9, 4);
+    }
+
+    SimpleBitstreamCursor Cursor(StringRef(Buffer.data(), Buffer.size()));
+    ASSERT_FALSE(Cursor.JumpToBit(Offset));
+    for (uint64_t Value : Values) {
+      auto Read = Cursor.ReadVBR64(6);
+      ASSERT_TRUE(bool(Read));
+      EXPECT_EQ(*Read, Value);
+    }
+    EXPECT_EQ(Cursor.GetCurrentBitNo(), End);
+    auto Tail = Cursor.Read(4);
+    ASSERT_TRUE(bool(Tail));
+    EXPECT_EQ(*Tail, 9u);
+  }
+}
+
 static_assert(std::is_trivially_copyable_v<BitCodeAbbrevOp>,
               "trivially copyable");
 
