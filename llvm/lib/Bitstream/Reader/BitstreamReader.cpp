@@ -229,11 +229,20 @@ Expected<unsigned> BitstreamCursor::readRecord(unsigned AbbrevID,
       return error("Size is not plausible");
     Vals.reserve(Vals.size() + NumElts);
 
-    for (unsigned i = 0; i != NumElts; ++i)
-      if (Expected<uint64_t> MaybeVal = ReadVBR64(6))
-        Vals.push_back(MaybeVal.get());
-      else
-        return MaybeVal.takeError();
+    while (NumElts) {
+      uint64_t First, Second;
+      if (NumElts >= 2 && tryReadVBR6Pair(First, Second)) {
+        Vals.push_back(First);
+        Vals.push_back(Second);
+        NumElts -= 2;
+        continue;
+      }
+      Expected<uint64_t> Value = ReadVBR64(6);
+      if (!Value)
+        return Value.takeError();
+      Vals.push_back(*Value);
+      --NumElts;
+    }
     return Code;
   }
 

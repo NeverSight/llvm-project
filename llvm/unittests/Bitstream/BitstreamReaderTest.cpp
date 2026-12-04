@@ -10,6 +10,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Bitstream/BitstreamWriter.h"
 #include "gtest/gtest.h"
+#include <iterator>
 
 using namespace llvm;
 
@@ -80,6 +81,39 @@ TEST(BitstreamReaderTest, getPointerToBit) {
   for (unsigned I = 0, E = 8; I != E; ++I) {
     EXPECT_EQ(Bytes + I, Cursor.getPointerToBit(I * 8, 1));
   }
+}
+
+TEST(BitstreamReaderTest, ConsecutiveVBR6Operands) {
+  const uint64_t Values[] = {0,  31,         32, 63,  64, 1023, 1024,
+                             1,  UINT64_MAX, 80, 200, 32, 999,  66,
+                             67, 68,         69, 70,  71};
+  SmallVector<char> Buffer;
+  {
+    BitstreamWriter Writer(Buffer);
+    Writer.EnterSubblock(bitc::FIRST_APPLICATION_BLOCKID, 3);
+    for (unsigned N = 0; N <= std::size(Values); ++N)
+      Writer.EmitRecord(1, ArrayRef(Values).take_front(N));
+    Writer.ExitBlock();
+  }
+  BitstreamCursor Reader{StringRef(Buffer.data(), Buffer.size())};
+  auto Block = Reader.advance();
+  ASSERT_TRUE(bool(Block));
+  ASSERT_EQ(BitstreamEntry::SubBlock, Block->Kind);
+  ASSERT_FALSE(Reader.EnterSubBlock(Block->ID));
+  for (unsigned N = 0; N <= std::size(Values); ++N) {
+    auto Entry = Reader.advance();
+    ASSERT_TRUE(bool(Entry));
+    ASSERT_EQ(bitc::UNABBREV_RECORD, Entry->ID);
+    SmallVector<uint64_t> Decoded{42};
+    auto Code = Reader.readRecord(Entry->ID, Decoded);
+    ASSERT_TRUE(bool(Code));
+    EXPECT_EQ(1u, *Code);
+    EXPECT_EQ(42u, Decoded.front());
+    EXPECT_EQ(ArrayRef(Values).take_front(N), ArrayRef(Decoded).drop_front());
+  }
+  auto End = Reader.advance();
+  ASSERT_TRUE(bool(End));
+  EXPECT_EQ(BitstreamEntry::EndBlock, End->Kind);
 }
 
 TEST(BitstreamReaderTest, readRecordWithBlobWhileStreaming) {

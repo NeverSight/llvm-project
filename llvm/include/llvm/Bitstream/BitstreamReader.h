@@ -96,6 +96,25 @@ private:
   /// [0...bits_of(size_t)-1] inclusive.
   unsigned BitsInCurWord = 0;
 
+protected:
+  /// Read two fully buffered VBR6 values when each uses exactly two groups.
+  /// Leave the cursor at its original position for all other encodings.
+  bool tryReadVBR6Pair(uint64_t &First, uint64_t &Second) {
+    // The continuation flags of the four six-bit groups must be 1, 0, 1, 0.
+    constexpr word_t Continued = (word_t(1) << 5) | (word_t(1) << 17);
+    constexpr word_t Flags = Continued | (Continued << 6);
+    if (BitsInCurWord < 24 || (CurWord & Flags) != Continued)
+      return false;
+    auto Decode = [](word_t Word) {
+      return (Word & 31) | (((Word >> 6) & 31) << 5);
+    };
+    First = Decode(CurWord);
+    Second = Decode(CurWord >> 12);
+    CurWord >>= 24;
+    BitsInCurWord -= 24;
+    return true;
+  }
+
 public:
   SimpleBitstreamCursor() = default;
   explicit SimpleBitstreamCursor(ArrayRef<uint8_t> BitcodeBytes)
