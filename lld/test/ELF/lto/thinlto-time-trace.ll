@@ -10,6 +10,12 @@
 ; RUN:   | %python -c 'import json, sys; json.dump(json.loads(sys.stdin.read()), sys.stdout, sort_keys=True, indent=2)' \
 ; RUN:   | FileCheck %s
 
+; Both explicitly serial code-generation tasks belong to the linker thread.
+; RUN: %python -c "import json, sys; events = json.load(open(sys.argv[1]))['traceEvents']; \
+; RUN:   main, = [e['tid'] for e in events if e['name'] == 'ExecuteLinker']; \
+; RUN:   tasks = [e['tid'] for e in events if e['name'] == 'Run ThinLTO backend thread (in-process)']; \
+; RUN:   assert tasks == [main, main], (main, tasks)" %t3.so.time-trace
+
 ; Test multi-threaded
 ; RUN: ld.lld --time-trace --time-trace-granularity=0 -shared %t1.o %t2.o -o %t4.so
 ; RUN: cat %t4.so.time-trace \

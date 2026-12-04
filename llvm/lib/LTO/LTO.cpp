@@ -1607,6 +1607,7 @@ protected:
   AddStreamFn AddStream;
   FileCache Cache;
   ArrayRef<StringRef> BitcodeLibFuncs;
+  std::optional<SingleThreadExecutor> SerialExecutor;
 
 public:
   InProcessThinBackend(
@@ -1620,7 +1621,18 @@ public:
                       ShouldEmitIndexFiles, ShouldEmitImportsFiles,
                       ThinLTOParallelism),
         AddStream(std::move(AddStream)), Cache(std::move(Cache)),
-        BitcodeLibFuncs(BitcodeLibFuncs) {}
+        BitcodeLibFuncs(BitcodeLibFuncs) {
+    if (LLVM_ENABLE_THREADS && ThinLTOParallelism.ThreadsRequested == 1 &&
+        !ThinLTOParallelism.UseJobserver && !CodeGenDataThinLTOTwoRounds)
+      SerialExecutor.emplace(ThinLTOParallelism);
+  }
+
+  Error wait() override {
+    // Run serial tasks after all index callbacks, while their import maps live.
+    if (SerialExecutor)
+      SerialExecutor->wait();
+    return ThinBackendProc::wait();
+  }
 
   virtual Error runThinLTOBackendThread(
       AddStreamFn AddStream, FileCache Cache, unsigned Task, BitcodeModule BM,
@@ -1679,7 +1691,10 @@ public:
     assert(ModuleToDefinedGVSummaries.count(ModulePath));
     const GVSummaryMapTy &DefinedGlobals =
         ModuleToDefinedGVSummaries.find(ModulePath)->second;
-    BackendThreadPool.async(
+    ThreadPoolInterface &Executor =
+        SerialExecutor ? static_cast<ThreadPoolInterface &>(*SerialExecutor)
+                       : static_cast<ThreadPoolInterface &>(BackendThreadPool);
+    Executor.async(
         [=](BitcodeModule BM, ModuleSummaryIndex &CombinedIndex,
             const FunctionImporter::ImportMapTy &ImportList,
             const FunctionImporter::ExportSetTy &ExportList,
@@ -1687,7 +1702,7 @@ public:
                 &ResolvedODR,
             const GVSummaryMapTy &DefinedGlobals,
             MapVector<StringRef, BitcodeModule> &ModuleMap) {
-          if (LLVM_ENABLE_THREADS && Conf.TimeTraceEnabled)
+          if (LLVM_ENABLE_THREADS && Conf.TimeTraceEnabled && !SerialExecutor)
             timeTraceProfilerInitialize(Conf.TimeTraceGranularity,
                                         "thin backend");
           Error E = runThinLTOBackendThread(
@@ -1700,7 +1715,7 @@ public:
             else
               Err = std::move(E);
           }
-          if (LLVM_ENABLE_THREADS && Conf.TimeTraceEnabled)
+          if (LLVM_ENABLE_THREADS && Conf.TimeTraceEnabled && !SerialExecutor)
             timeTraceProfilerFinishThread();
         },
         BM, std::ref(CombinedIndex), std::ref(ImportList), std::ref(ExportList),
