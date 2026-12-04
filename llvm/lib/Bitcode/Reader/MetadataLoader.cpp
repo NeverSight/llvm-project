@@ -2641,7 +2641,7 @@ Error MetadataLoader::MetadataLoaderImpl::parseMetadataKindRecord(
     return error("Invalid record");
 
   unsigned Kind = Record[0];
-  SmallString<8> Name(Record.begin() + 1, Record.end());
+  SmallString<32> Name(Record.begin() + 1, Record.end());
 
   unsigned NewKind = TheModule.getMDKindID(Name.str());
   if (!MDKindMap.insert(std::make_pair(Kind, NewKind)).second)
