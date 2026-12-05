@@ -105,11 +105,7 @@ MipsTargetMachine::MipsTargetMachine(const Target &T, const Triple &TT,
       isLittle(isLittle), TLOF(createTLOF(getTargetTriple())),
       ABI(MipsABIInfo::computeTargetABI(TT, Options.MCOptions.getABIName())),
       Subtarget(nullptr),
-      DefaultSubtarget(TT, CPU, FS, isLittle, *this, std::nullopt),
-      NoMips16Subtarget(TT, CPU, FS.empty() ? "-mips16" : FS.str() + ",-mips16",
-                        isLittle, *this, std::nullopt),
-      Mips16Subtarget(TT, CPU, FS.empty() ? "+mips16" : FS.str() + ",+mips16",
-                      isLittle, *this, std::nullopt) {
+      DefaultSubtarget(TT, CPU, FS, isLittle, *this, std::nullopt) {
   Subtarget = &DefaultSubtarget;
   initAsmInfo();
 

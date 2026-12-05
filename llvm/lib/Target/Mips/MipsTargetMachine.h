@@ -31,8 +31,6 @@ class MipsTargetMachine : public CodeGenTargetMachineImpl {
   MipsABIInfo ABI;
   const MipsSubtarget *Subtarget;
   MipsSubtarget DefaultSubtarget;
-  MipsSubtarget NoMips16Subtarget;
-  MipsSubtarget Mips16Subtarget;
 
   mutable StringMap<std::unique_ptr<MipsSubtarget>> SubtargetMap;
 
