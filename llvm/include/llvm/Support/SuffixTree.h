@@ -114,10 +114,6 @@ private:
   /// \returns A pointer to the root.
   SuffixTreeInternalNode *insertRoot();
 
-  /// Set the suffix indices of the leaves to the start indices of their
-  /// respective suffixes.
-  void setSuffixIndices();
-
   /// Construct the suffix tree for the prefix of the input ending at
   /// \p EndIdx.
   ///
@@ -134,17 +130,10 @@ private:
   /// this step.
   unsigned extend(unsigned EndIdx, unsigned SuffixesToAdd);
 
-  /// This vector contains all leaf nodes of this suffix tree. These leaf nodes
-  /// are identified using post-order depth-first traversal, so that the order
-  /// of these leaf nodes in the vector matches the order of the leaves in the
-  /// tree from left to right if one were to draw the tree on paper.
+  /// Leaves in DFS order. Each subtree occupies a contiguous range.
   std::vector<SuffixTreeLeafNode *> LeafNodes;
 
-  /// Perform a post-order depth-first traversal of the tree and perform two
-  /// tasks during the traversal. The first is to populate LeafNodes, adding
-  /// nodes in order of the traversal. The second is to keep track of the leaf
-  /// descendants of every internal node by assigning values to LeftLeafIndex
-  /// and RightLefIndex fields of SuffixTreeNode for all internal nodes.
+  /// Collect the leaves and record each node's inclusive range in LeafNodes.
   void setLeafNodes();
 
 public:

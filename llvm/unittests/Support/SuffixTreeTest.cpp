@@ -7,7 +7,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/SuffixTree.h"
+#include "llvm/ADT/STLExtras.h"
 #include "gtest/gtest.h"
+#include <utility>
 #include <vector>
 
 using namespace llvm;
@@ -272,6 +274,34 @@ TEST(SuffixTreeTest, TestSubstringRepeatsWithLeafDescendants) {
       }
     }
   }
+}
+
+// Both children of {1, 2} are internal nodes. Its range must span both
+// subtrees without including any starts from the unrelated {5, 6} subtree.
+TEST(SuffixTreeTest, NestedLeafRanges) {
+  const unsigned Data[] = {1,  2, 3, 10, 1,  2, 3, 11, 1, 2, 4,
+                           12, 1, 2, 4,  13, 5, 6, 14, 5, 6, 15};
+  using Match = std::pair<unsigned, SmallVector<unsigned>>;
+  auto Collect = [&](bool Descendants) {
+    std::vector<Match> Matches;
+    for (auto &RS : SuffixTree(Data, Descendants)) {
+      llvm::sort(RS.StartIndices);
+      Matches.emplace_back(RS.Length, RS.StartIndices);
+    }
+    llvm::sort(Matches);
+    return Matches;
+  };
+
+  std::vector<Match> Expected = {
+      {2, {1, 5}}, {2, {9, 13}}, {2, {16, 19}}, {3, {0, 4}}, {3, {8, 12}}};
+  EXPECT_EQ(Collect(false), Expected);
+  Expected.insert(Expected.begin(), {2, {0, 4, 8, 12}});
+  EXPECT_EQ(Collect(true), Expected);
+}
+
+TEST(SuffixTreeTest, EmptyTreeWithLeafDescendants) {
+  SuffixTree ST({}, /*OutlinerLeafDescendants=*/true);
+  EXPECT_EQ(ST.begin(), ST.end());
 }
 
 } // namespace
