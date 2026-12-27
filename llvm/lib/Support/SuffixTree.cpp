@@ -45,14 +45,12 @@ SuffixTree::SuffixTree(const ArrayRef<unsigned> &Str,
     SuffixesToAdd = extend(PfxEndIdx, SuffixesToAdd);
   }
 
-  // Set the suffix indices of each leaf.
-  assert(Root && "Root node can't be nullptr!");
-  setSuffixIndices();
-
-  // Collect all leaf nodes of the suffix tree. And for each internal node,
-  // record the range of leaf nodes that are descendants of it.
-  if (OutlinerLeafDescendants)
+  if (OutlinerLeafDescendants && !Str.empty()) {
+    // Each completed extension added one leaf. The remaining suffixes are
+    // implicit if the input did not end in a unique terminator.
+    LeafNodes.reserve(Str.size() - SuffixesToAdd);
     setLeafNodes();
+  }
 }
 
 SuffixTreeNode *SuffixTree::insertLeaf(SuffixTreeInternalNode &Parent,
@@ -60,6 +58,11 @@ SuffixTreeNode *SuffixTree::insertLeaf(SuffixTreeInternalNode &Parent,
   assert(StartIdx <= LeafEndIdx && "String can't start after it ends!");
   auto *N = new (LeafNodeAllocator.Allocate())
       SuffixTreeLeafNode(StartIdx, &LeafEndIdx);
+  // The incoming edge starts after the prefix spelled by the parent.
+  // Extending the leaf or splitting an edge never changes the suffix start.
+  unsigned SuffixIdx = StartIdx - Parent.getConcatLen();
+  N->setSuffixIdx(SuffixIdx);
+  N->setConcatLen(Str.size() - SuffixIdx);
   Parent.Children[Edge] = N;
   return N;
 }
@@ -73,8 +76,11 @@ SuffixTree::insertInternalNode(SuffixTreeInternalNode *Parent,
          "Non-root internal nodes must have parents!");
   auto *N = new (InternalNodeAllocator.Allocate())
       SuffixTreeInternalNode(StartIdx, EndIdx, Root);
-  if (Parent)
+  if (Parent) {
+    // Splitting an edge preserves the path length of the old child.
+    N->setConcatLen(Parent->getConcatLen() + (EndIdx - StartIdx + 1));
     Parent->Children[Edge] = N;
+  }
   return N;
 }
 
@@ -83,95 +89,30 @@ SuffixTreeInternalNode *SuffixTree::insertRoot() {
                             SuffixTreeNode::EmptyIdx, /*Edge = */ 0);
 }
 
-void SuffixTree::setSuffixIndices() {
-  // List of nodes we need to visit along with the current length of the
-  // string.
-  SmallVector<std::pair<SuffixTreeNode *, unsigned>> ToVisit;
-
-  // Current node being visited.
-  SuffixTreeNode *CurrNode = Root;
-
-  // Sum of the lengths of the nodes down the path to the current one.
-  unsigned CurrNodeLen = 0;
-  ToVisit.push_back({CurrNode, CurrNodeLen});
-  while (!ToVisit.empty()) {
-    std::tie(CurrNode, CurrNodeLen) = ToVisit.pop_back_val();
-    // Length of the current node from the root down to here.
-    CurrNode->setConcatLen(CurrNodeLen);
-    if (auto *InternalNode = dyn_cast<SuffixTreeInternalNode>(CurrNode))
-      for (auto &ChildPair : InternalNode->Children) {
-        assert(ChildPair.second && "Node had a null child!");
-        ToVisit.push_back(
-            {ChildPair.second,
-             CurrNodeLen + numElementsInSubstring(ChildPair.second)});
-      }
-    // No children, so we are at the end of the string.
-    if (auto *LeafNode = dyn_cast<SuffixTreeLeafNode>(CurrNode))
-      LeafNode->setSuffixIdx(Str.size() - CurrNodeLen);
-  }
-}
-
 void SuffixTree::setLeafNodes() {
-  // A stack that keeps track of nodes to visit for post-order DFS traversal.
-  SmallVector<SuffixTreeNode *> ToVisit;
-  ToVisit.push_back(Root);
-
-  // This keeps track of the index of the next leaf node to be added to
-  // the LeafNodes vector of the suffix tree.
-  unsigned LeafCounter = 0;
-
-  // This keeps track of nodes whose children have been added to the stack.
-  // The value is a pair, representing a node's first and last children.
-  DenseMap<SuffixTreeInternalNode *,
-           std::pair<SuffixTreeNode *, SuffixTreeNode *>>
-      ChildrenMap;
-
-  // Traverse the tree in post-order.
+  SmallVector<SuffixTreeNode *> ToVisit{Root};
   while (!ToVisit.empty()) {
-    SuffixTreeNode *CurrNode = ToVisit.pop_back_val();
-    if (auto *CurrInternalNode = dyn_cast<SuffixTreeInternalNode>(CurrNode)) {
-      // The current node is an internal node.
-      auto I = ChildrenMap.find(CurrInternalNode);
-      if (I == ChildrenMap.end()) {
-        // This is the first time we visit this node.
-        // Its children have not been added to the stack yet.
-        // We add current node back, and add its children to the stack.
-        // We keep track of the first and last children of the current node.
-        auto J = CurrInternalNode->Children.begin();
-        if (J != CurrInternalNode->Children.end()) {
-          ToVisit.push_back(CurrNode);
-          SuffixTreeNode *FirstChild = J->second;
-          SuffixTreeNode *LastChild = nullptr;
-          for (; J != CurrInternalNode->Children.end(); ++J) {
-            LastChild = J->second;
-            ToVisit.push_back(LastChild);
-          }
-          ChildrenMap[CurrInternalNode] = {FirstChild, LastChild};
-        }
-      } else {
-        // This is the second time we visit this node.
-        // All of its children have already been processed.
-        // Now, we can set its LeftLeafIdx and RightLeafIdx;
-        auto [FirstChild, LastChild] = I->second;
-        // Get the first child to use its RightLeafIdx.
-        // The first child is the first one added to the stack, so it is
-        // the last one to be processed. Hence, the leaf descendants
-        // of the first child are assigned the largest index numbers.
-        CurrNode->setRightLeafIdx(FirstChild->getRightLeafIdx());
-        // Get the last child to use its LeftLeafIdx.
-        CurrNode->setLeftLeafIdx(LastChild->getLeftLeafIdx());
-        assert(CurrNode->getLeftLeafIdx() <= CurrNode->getRightLeafIdx() &&
-               "LeftLeafIdx should not be larger than RightLeafIdx");
-      }
-    } else {
-      // The current node is a leaf node.
-      // We can simply set its LeftLeafIdx and RightLeafIdx.
-      CurrNode->setLeftLeafIdx(LeafCounter);
-      CurrNode->setRightLeafIdx(LeafCounter);
-      ++LeafCounter;
-      auto *CurrLeafNode = cast<SuffixTreeLeafNode>(CurrNode);
-      LeafNodes.push_back(CurrLeafNode);
+    SuffixTreeNode *Node = ToVisit.pop_back_val();
+    if (auto *Leaf = dyn_cast<SuffixTreeLeafNode>(Node)) {
+      Leaf->setLeftLeafIdx(LeafNodes.size());
+      Leaf->setRightLeafIdx(LeafNodes.size());
+      LeafNodes.push_back(Leaf);
+      continue;
     }
+
+    // Record the start on entry and revisit the node after its children.
+    // DFS appends exactly the leaves of this subtree between the two visits.
+    auto *Internal = cast<SuffixTreeInternalNode>(Node);
+    if (Internal->getLeftLeafIdx() != SuffixTreeNode::EmptyIdx) {
+      assert(Internal->getLeftLeafIdx() < LeafNodes.size());
+      Internal->setRightLeafIdx(LeafNodes.size() - 1);
+      continue;
+    }
+
+    Internal->setLeftLeafIdx(LeafNodes.size());
+    ToVisit.push_back(Internal);
+    for (auto &Child : Internal->Children)
+      ToVisit.push_back(Child.second);
   }
 }
 
@@ -294,62 +235,40 @@ unsigned SuffixTree::extend(unsigned EndIdx, unsigned SuffixesToAdd) {
 }
 
 void SuffixTree::RepeatedSubstringIterator::advance() {
-  // Clear the current state. If we're at the end of the range, then this
-  // is the state we want to be in.
-  RS = RepeatedSubstring();
-  N = nullptr;
-
-  // Each leaf node represents a repeat of a string.
-  SmallVector<unsigned> RepeatedSubstringStarts;
-
-  // Continue visiting nodes until we find one which repeats more than once.
   while (!InternalNodesToVisit.empty()) {
-    RepeatedSubstringStarts.clear();
     auto *Curr = InternalNodesToVisit.pop_back_val();
-
-    // Keep track of the length of the string associated with the node. If
-    // it's too short, we'll quit.
     unsigned Length = Curr->getConcatLen();
+    RS.StartIndices.clear();
 
-    // Iterate over each child, saving internal nodes for visiting.
-    // Internal nodes represent individual strings, which may repeat.
-    for (auto &ChildPair : Curr->Children)
-      // Save all of this node's children for processing.
-      if (auto *InternalChild =
-              dyn_cast<SuffixTreeInternalNode>(ChildPair.second))
-        InternalNodesToVisit.push_back(InternalChild);
+    // Queue internal children even for a prefix below the length threshold.
+    // In direct-child mode collect the starts in the same pass.
+    for (auto &Child : Curr->Children) {
+      if (auto *Internal = dyn_cast<SuffixTreeInternalNode>(Child.second))
+        InternalNodesToVisit.push_back(Internal);
+      else if (!OutlinerLeafDescendants && Length >= MinLength)
+        RS.StartIndices.push_back(
+            cast<SuffixTreeLeafNode>(Child.second)->getSuffixIdx());
+    }
 
-    // If length of repeated substring is below threshold, then skip it.
     if (Length < MinLength)
       continue;
 
-    // The root never represents a repeated substring. If we're looking at
-    // that, then skip it.
-    if (Curr->isRoot())
-      continue;
-
-    // Collect leaf children or leaf descendants by OutlinerLeafDescendants.
     if (OutlinerLeafDescendants) {
-      for (unsigned I = Curr->getLeftLeafIdx(); I <= Curr->getRightLeafIdx();
-           ++I)
-        RepeatedSubstringStarts.push_back(LeafNodes[I]->getSuffixIdx());
-    } else {
-      for (auto &ChildPair : Curr->Children)
-        if (auto *Leaf = dyn_cast<SuffixTreeLeafNode>(ChildPair.second))
-          RepeatedSubstringStarts.push_back(Leaf->getSuffixIdx());
+      unsigned First = Curr->getLeftLeafIdx();
+      unsigned Last = Curr->getRightLeafIdx();
+      RS.StartIndices.reserve(Last - First + 1);
+      for (unsigned I = First; I <= Last; ++I)
+        RS.StartIndices.push_back(LeafNodes[I]->getSuffixIdx());
     }
 
-    // Do we have any repeated substrings?
-    if (RepeatedSubstringStarts.size() < 2)
+    if (RS.StartIndices.size() < 2)
       continue;
 
-    // Yes. Update the state to reflect this, and then bail out.
     N = Curr;
     RS.Length = Length;
-    llvm::append_range(RS.StartIndices, RepeatedSubstringStarts);
-    break;
+    return;
   }
-  // At this point, either NewRS is an empty RepeatedSubstring, or it was
-  // set in the above loop. Similarly, N is either nullptr, or the node
-  // associated with NewRS.
+
+  N = nullptr;
+  RS = RepeatedSubstring();
 }
